@@ -50,8 +50,8 @@ export default function MRU_ICEMS_App() {
     name: "Renovasi Rumah Pak Rozak",
     location: "Kota Mojokerto, Jawa Timur",
     code: "PRJ-2026-001",
-    rabAccClient: 145000000, // RAB yang sudah di-ACC klien (transparan)
-    rapInternal: 118000000,  // Rahasia internal Direktur & Admin
+    rabAccClient: 145000000,
+    rapInternal: 118000000,
     actualSpent: 62400000,
     progressTarget: 55,
     progressActual: 58,
@@ -482,4 +482,64 @@ export default function MRU_ICEMS_App() {
                 <h3 className="font-bold text-slate-900 mb-3">
                   Progres Pekerjaan Saat Ini
                 </h3>
-                <div className="w-full bg-slate-100 rounded-full
+                <div className="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
+                  <div
+                    className="bg-emerald-500 h-3.5 rounded-full"
+                    style={{ width: `${projectData.progressActual}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-xs text-slate-600 mt-2">
+                  <span>Realisasi: {projectData.progressActual}%</span>
+                  <span>Target: {projectData.progressTarget}%</span>
+                </div>
+                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mt-4">
+                  Status: {projectData.status}. Seluruh pekerjaan sesuai
+                  spesifikasi RAB Kontrak yang telah disetujui bersama.
+                </p>
+              </div>
+
+              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+                <h3 className="font-bold text-slate-900 mb-3">
+                  Skema Pembayaran Termin
+                </h3>
+                <ul className="space-y-2.5 text-sm">
+                  <li className="flex justify-between border-b border-slate-100 pb-2">
+                    <span className="text-slate-600">DP Awal (40%)</span>
+                    <span className="font-semibold text-emerald-600">
+                      Lunas
+                    </span>
+                  </li>
+                  <li className="flex justify-between border-b border-slate-100 pb-2">
+                    <span className="text-slate-600">Termin Kedua (40%)</span>
+                    <span className="font-semibold text-amber-600">
+                      Menunggu Progres 60%
+                    </span>
+                  </li>
+                  <li className="flex justify-between border-b border-slate-100 pb-2">
+                    <span className="text-slate-600">Termin Terakhir (15%)</span>
+                    <span className="font-semibold text-slate-400">
+                      Saat BAST
+                    </span>
+                  </li>
+                  <li className="flex justify-between">
+                    <span className="text-slate-600">Retensi Garansi (5%)</span>
+                    <span className="font-semibold text-slate-400">
+                      Setelah Masa Pemeliharaan
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-xs text-slate-500 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+              Portal Klien hanya menampilkan RAB Kontrak yang telah Anda ACC,
+              progres terverifikasi, dan status termin. Data internal operasional
+              perusahaan (RAP/belanja supplier) tidak pernah ditampilkan di sini.
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
