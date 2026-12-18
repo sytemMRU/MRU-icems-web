@@ -1,7 +1,5 @@
-"use client";
-
-import MRU_ICEMS_App from "../components/MRU_ICEMS_App";
+import MRU_Client_Portal from "../components/MRU_Client_Portal";
 
 export default function HomePage() {
-  return <MRU_ICEMS_App />;
+  return <MRU_Client_Portal />;
 }
