@@ -516,6 +516,32 @@ export default function MRU_ICEMS_App() {
     }
   };
 
+  // Hapus Foto Progres dari Database & Storage Supabase
+  const handleDeletePhoto = async (photo) => {
+    const ok = window.confirm("Hapus foto progres ini dari portal klien?");
+    if (!ok) return;
+
+    try {
+      const { error } = await supabase
+        .from("progress_photos")
+        .delete()
+        .eq("id", photo.id);
+
+      if (error) throw error;
+
+      if (photo.imageUrl && photo.imageUrl.includes("/mru-uploads/")) {
+        const filePath = photo.imageUrl.split("/mru-uploads/")[1];
+        if (filePath) {
+          await supabase.storage.from("mru-uploads").remove([filePath]);
+        }
+      }
+
+      setProgressPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+    } catch (err) {
+      alert("Gagal menghapus foto: " + err.message);
+    }
+  };
+
   // Tambah CCO ke Supabase
   const handleAddCco = async (e) => {
     e.preventDefault();
@@ -1062,6 +1088,55 @@ export default function MRU_ICEMS_App() {
                   {isSubmitting ? "Mengunggah..." : "Posting Foto"}
                 </button>
               </form>
+
+              {/* Daftar Galeri Foto Progres + Tombol Hapus */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-600">
+                    Foto Terunggah ({progressPhotos.length})
+                  </p>
+                </div>
+
+                {progressPhotos.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">
+                    Belum ada foto progres yang diunggah.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {progressPhotos.map((p) => (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col"
+                      >
+                        <div className="relative">
+                          <img
+                            src={p.imageUrl}
+                            alt={p.caption}
+                            className="w-full h-36 object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePhoto(p)}
+                            className="absolute top-2 right-2 bg-rose-600 hover:bg-rose-700 text-white p-1.5 rounded-lg shadow-sm"
+                            title="Hapus foto ini"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="p-2.5 space-y-0.5 text-xs">
+                          <p className="font-semibold text-emerald-700">
+                            {p.stage}
+                          </p>
+                          <p className="text-slate-700 line-clamp-2">
+                            {p.caption}
+                          </p>
+                          <p className="text-[10px] text-slate-400">{p.date}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
