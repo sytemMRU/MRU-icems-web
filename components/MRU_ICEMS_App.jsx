@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { supabase } from "../lib/supabase";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -19,21 +20,25 @@ import {
   Download,
   FileCheck2,
   Pencil,
+  LogOut,
 } from "lucide-react";
 
-const DIRECTOR_PIN = "020296";
-const OPS_PIN = "020295";
+const PROJECT_ID = "PRJ-2026-002";
+const DIRECTOR_EMAIL = "millatirekayasautama@gmail.com";
 
 export default function MRU_ICEMS_App() {
   const [role, setRole] = useState("locked");
-  const [pinTarget, setPinTarget] = useState("director");
-  const [pinInput, setPinInput] = useState("");
-  const [pinError, setPinError] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [projectData, setProjectData] = useState({
     name: "Pembangunan Kios Donat Mooi Jombang",
     location: "Kabupaten Jombang, Jawa Timur",
-    code: "PRJ-2026-002",
+    code: PROJECT_ID,
     durationDays: 42,
     startDate: "Menunggu SPK & DP Termin I",
     rabAccClient: 86272000,
@@ -95,55 +100,128 @@ export default function MRU_ICEMS_App() {
     },
   ]);
 
+  // Cek sesi login Supabase saat halaman dimuat
   useEffect(() => {
-    try {
-      const savedProject = localStorage.getItem("mru_project_v3");
-      if (savedProject) {
-        const p = JSON.parse(savedProject);
-        setProjectData((prev) => ({ ...prev, ...p }));
-        setEditRap(p.rapInternal ?? 69000000);
-        setEditTarget(p.progressTarget ?? 0);
-        setEditActual(p.progressActual ?? 0);
-        setEditStartDate(p.startDate || "Menunggu SPK & DP Termin I");
-        setEditStatus(
-          p.status || "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)"
-        );
+    const checkSession = async () => {
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user?.email) {
+          const email = session.user.email.toLowerCase();
+          setUserEmail(email);
+          setRole(email === DIRECTOR_EMAIL ? "director" : "ops");
+        }
+      } catch (err) {
+        console.error("Error checking session:", err);
+      } finally {
+        setAuthLoading(false);
       }
-      const savedExp = localStorage.getItem("mru_expenses_v3");
-      if (savedExp) setExpenses(JSON.parse(savedExp));
-      const savedPhotos = localStorage.getItem("mru_progress_photos_v3");
-      if (savedPhotos) setProgressPhotos(JSON.parse(savedPhotos));
-      const savedCco = localStorage.getItem("mru_cco_v3");
-      if (savedCco) setCcoList(JSON.parse(savedCco));
-    } catch (e) {}
+    };
+    checkSession();
   }, []);
 
-  useEffect(() => {
+  // Ambil semua data dari Supabase
+  const fetchAllData = async () => {
     try {
-      localStorage.setItem("mru_project_v3", JSON.stringify(projectData));
-    } catch (e) {}
-  }, [projectData]);
+      const { data: proj } = await supabase
+        .from("projects")
+        .select("*")
+        .eq("id", PROJECT_ID)
+        .single();
+
+      if (proj) {
+        const mapped = {
+          name: proj.name || "Pembangunan Kios Donat Mooi Jombang",
+          location: proj.location || "Kabupaten Jombang, Jawa Timur",
+          code: proj.code || PROJECT_ID,
+          durationDays: proj.duration_days ?? 42,
+          startDate: proj.start_date || "Menunggu SPK & DP Termin I",
+          rabAccClient: Number(proj.rab_acc_client ?? 86272000),
+          rapInternal: Number(proj.rap_internal ?? 69000000),
+          progressTarget: Number(proj.progress_target ?? 0),
+          progressActual: Number(proj.progress_actual ?? 0),
+          status:
+            proj.status ||
+            "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)",
+          dpPaid: Boolean(proj.dp_paid),
+          termin2Paid: Boolean(proj.termin2_paid),
+          termin3Paid: Boolean(proj.termin3_paid),
+          retensiPaid: Boolean(proj.retensi_paid),
+        };
+        setProjectData(mapped);
+        setEditRap(mapped.rapInternal);
+        setEditTarget(mapped.progressTarget);
+        setEditActual(mapped.progressActual);
+        setEditStartDate(mapped.startDate);
+        setEditStatus(mapped.status);
+      }
+
+      const { data: expData } = await supabase
+        .from("expenses")
+        .select("*")
+        .eq("project_id", PROJECT_ID)
+        .order("created_at", { ascending: false });
+
+      if (expData) {
+        setExpenses(
+          expData.map((e) => ({
+            id: e.id,
+            date: e.date,
+            category: e.category,
+            vendor: e.vendor || "-",
+            desc: e.description,
+            amount: Number(e.amount ?? 0),
+            receiptUrl: e.receipt_url || null,
+          }))
+        );
+      }
+
+      const { data: photoData } = await supabase
+        .from("progress_photos")
+        .select("*")
+        .eq("project_id", PROJECT_ID)
+        .order("created_at", { ascending: false });
+
+      if (photoData) {
+        setProgressPhotos(
+          photoData.map((p) => ({
+            id: p.id,
+            date: p.date,
+            stage: p.stage,
+            caption: p.caption,
+            imageUrl: p.image_url,
+          }))
+        );
+      }
+
+      const { data: ccoData } = await supabase
+        .from("cco_items")
+        .select("*")
+        .eq("project_id", PROJECT_ID)
+        .order("created_at", { ascending: false });
+
+      if (ccoData) {
+        setCcoList(
+          ccoData.map((c) => ({
+            id: c.id,
+            date: c.date,
+            desc: c.description,
+            amount: Number(c.amount ?? 0),
+            status: c.status,
+          }))
+        );
+      }
+    } catch (err) {
+      console.error("Gagal memuat data Supabase:", err);
+    }
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem("mru_expenses_v3", JSON.stringify(expenses));
-    } catch (e) {}
-  }, [expenses]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "mru_progress_photos_v3",
-        JSON.stringify(progressPhotos)
-      );
-    } catch (e) {}
-  }, [progressPhotos]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("mru_cco_v3", JSON.stringify(ccoList));
-    } catch (e) {}
-  }, [ccoList]);
+    if (role !== "locked") {
+      fetchAllData();
+    }
+  }, [role]);
 
   const totalSpent = expenses.reduce((sum, item) => sum + item.amount, 0);
   const rapRemaining = projectData.rapInternal - totalSpent;
@@ -156,6 +234,7 @@ export default function MRU_ICEMS_App() {
       maximumFractionDigits: 0,
     }).format(num || 0);
 
+  // Kompres gambar ke dataURL sebelum diunggah ke Supabase Storage
   const compressImage = (file, callback) => {
     if (!file) return;
     const reader = new FileReader();
@@ -176,78 +255,171 @@ export default function MRU_ICEMS_App() {
     reader.readAsDataURL(file);
   };
 
-  const handleLogin = (e) => {
+  // Helper upload dataURL ke bucket Supabase Storage "mru-uploads"
+  const uploadDataUrlToSupabase = async (dataUrl, folder) => {
+    if (!dataUrl || !dataUrl.startsWith("data:")) return dataUrl;
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const fileName = `${folder}/${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}.jpg`;
+
+    const { error } = await supabase.storage
+      .from("mru-uploads")
+      .upload(fileName, blob, { contentType: "image/jpeg" });
+
+    if (error) throw error;
+
+    const { data: pubData } = supabase.storage
+      .from("mru-uploads")
+      .getPublicUrl(fileName);
+
+    return pubData.publicUrl;
+  };
+
+  // Login menggunakan Email & Password Supabase Auth
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (pinTarget === "director" && pinInput === DIRECTOR_PIN) {
-      setRole("director");
-      setPinError("");
-      setPinInput("");
-    } else if (
-      pinTarget === "ops" &&
-      (pinInput === OPS_PIN || pinInput === DIRECTOR_PIN)
-    ) {
-      setRole("ops");
-      setPinError("");
-      setPinInput("");
-    } else {
-      setPinError("PIN salah. Periksa kembali.");
+    setLoginError("");
+    setIsSubmitting(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+
+      if (error) {
+        setLoginError("Email atau password salah. Periksa kembali.");
+        return;
+      }
+
+      const email = data.user?.email?.toLowerCase() || "";
+      setUserEmail(email);
+      setRole(email === DIRECTOR_EMAIL ? "director" : "ops");
+      setLoginPassword("");
+    } catch (err) {
+      setLoginError("Terjadi kesalahan koneksi. Coba lagi.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleSaveProject = (e) => {
-    e.preventDefault();
-    setProjectData((prev) => ({
-      ...prev,
-      rapInternal: Number(editRap) || prev.rapInternal,
-      progressTarget: Math.min(100, Math.max(0, Number(editTarget) || 0)),
-      progressActual: Math.min(100, Math.max(0, Number(editActual) || 0)),
-      startDate: editStartDate.trim() || prev.startDate,
-      status: editStatus.trim() || prev.status,
-    }));
-    setSaveNotice("Data tersimpan & disinkronkan ke tampilan klien.");
-    setTimeout(() => setSaveNotice(""), 3000);
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setRole("locked");
+    setUserEmail("");
   };
 
-  const handleSaveExpense = (e) => {
+  // Simpan Pengaturan Proyek ke Supabase
+  const handleSaveProject = async (e) => {
+    e.preventDefault();
+    setSaveNotice("Menyimpan ke server...");
+    const updated = {
+      id: PROJECT_ID,
+      name: projectData.name,
+      location: projectData.location,
+      code: projectData.code,
+      duration_days: projectData.durationDays,
+      rab_acc_client: projectData.rabAccClient,
+      rap_internal: Number(editRap) || projectData.rapInternal,
+      progress_target: Math.min(100, Math.max(0, Number(editTarget) || 0)),
+      progress_actual: Math.min(100, Math.max(0, Number(editActual) || 0)),
+      start_date: editStartDate.trim() || projectData.startDate,
+      status: editStatus.trim() || projectData.status,
+      dp_paid: projectData.dpPaid,
+      termin2_paid: projectData.termin2Paid,
+      termin3_paid: projectData.termin3Paid,
+      retensi_paid: projectData.retensiPaid,
+    };
+
+    const { error } = await supabase.from("projects").upsert(updated);
+    if (error) {
+      setSaveNotice("Gagal menyimpan: " + error.message);
+    } else {
+      await fetchAllData();
+      setSaveNotice("Tersimpan & tersinkron real-time ke portal klien!");
+      setTimeout(() => setSaveNotice(""), 3000);
+    }
+  };
+
+  // Toggle status pembayaran termin langsung update ke Supabase
+  const toggleTermin = async (field) => {
+    const newVal = !projectData[field];
+    setProjectData((prev) => ({ ...prev, [field]: newVal }));
+    const dbFieldMap = {
+      dpPaid: "dp_paid",
+      termin2Paid: "termin2_paid",
+      termin3Paid: "termin3_paid",
+      retensiPaid: "retensi_paid",
+    };
+    const dbField = dbFieldMap[field];
+    const { error } = await supabase
+      .from("projects")
+      .update({ [dbField]: newVal })
+      .eq("id", PROJECT_ID);
+
+    if (error) {
+      console.error("Gagal update termin:", error);
+    } else {
+      setSaveNotice("Status termin diperbarui & tampil di klien.");
+      setTimeout(() => setSaveNotice(""), 2500);
+    }
+  };
+
+  // Tambah / Edit Pengeluaran ke Supabase
+  const handleSaveExpense = async (e) => {
     e.preventDefault();
     const val = Number(expAmount);
     if (!expDesc.trim() || !val || val <= 0) return;
 
-    if (editingExpenseId) {
-      setExpenses((prev) =>
-        prev.map((item) =>
-          item.id === editingExpenseId
-            ? {
-                ...item,
-                category: expCategory,
-                vendor: expVendor.trim() || "-",
-                desc: expDesc.trim(),
-                amount: val,
-                receiptUrl: expReceipt !== null ? expReceipt : item.receiptUrl,
-              }
-            : item
-        )
-      );
-      setEditingExpenseId(null);
-    } else {
-      setExpenses((prev) => [
-        {
-          id: Date.now(),
-          date: new Date().toLocaleDateString("id-ID"),
-          category: expCategory,
-          vendor: expVendor.trim() || "-",
-          desc: expDesc.trim(),
-          amount: val,
-          receiptUrl: expReceipt,
-        },
-        ...prev,
-      ]);
-    }
+    setIsSubmitting(true);
+    try {
+      let receiptUrl = expReceipt;
+      if (expReceipt && expReceipt.startsWith("data:")) {
+        receiptUrl = await uploadDataUrlToSupabase(expReceipt, "receipts");
+      }
 
-    setExpVendor("");
-    setExpDesc("");
-    setExpAmount("");
-    setExpReceipt(null);
+      if (editingExpenseId) {
+        await supabase
+          .from("expenses")
+          .update({
+            category: expCategory,
+            vendor: expVendor.trim() || "-",
+            description: expDesc.trim(),
+            amount: val,
+            receipt_url: receiptUrl,
+          })
+          .eq("id", editingExpenseId);
+        setEditingExpenseId(null);
+      } else {
+        await supabase.from("expenses").insert([
+          {
+            project_id: PROJECT_ID,
+            date: new Date().toLocaleDateString("id-ID"),
+            category: expCategory,
+            vendor: expVendor.trim() || "-",
+            description: expDesc.trim(),
+            amount: val,
+            receipt_url: receiptUrl,
+          },
+        ]);
+      }
+
+      await fetchAllData();
+      setExpVendor("");
+      setExpDesc("");
+      setExpAmount("");
+      setExpReceipt(null);
+    } catch (err) {
+      alert("Gagal menyimpan pengeluaran: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id) => {
+    await supabase.from("expenses").delete().eq("id", id);
+    setExpenses((prev) => prev.filter((e) => e.id !== id));
   };
 
   const handleStartEditExpense = (item) => {
@@ -267,9 +439,10 @@ export default function MRU_ICEMS_App() {
     setExpReceipt(null);
   };
 
-    const handleExportCSV = () => {
+  const handleExportCSV = () => {
     const startRow = 7;
-    const endRow = expenses.length > 0 ? startRow + expenses.length - 1 : startRow;
+    const endRow =
+      expenses.length > 0 ? startRow + expenses.length - 1 : startRow;
 
     const headerMeta = [
       `REKAP PENGELUARAN PROYEK - CV MILLATI REKAYASA UTAMA`,
@@ -283,7 +456,10 @@ export default function MRU_ICEMS_App() {
 
     const rows = expenses.map(
       (e, idx) =>
-        `${idx + 1};"${e.date}";"${e.category}";"${e.vendor.replace(/"/g, '""')}";"${e.desc.replace(/"/g, '""')}";${e.amount}`
+        `${idx + 1};"${e.date}";"${e.category}";"${e.vendor.replace(
+          /"/g,
+          '""'
+        )}";"${e.desc.replace(/"/g, '""')}";${e.amount}`
     );
 
     const footerFormulas = [
@@ -293,7 +469,6 @@ export default function MRU_ICEMS_App() {
       `;;;;REALISASI LABA SEMENTARA (RAB - PENGELUARAN);=B4-F${endRow + 1}`,
     ];
 
-    // Tambah BOM (\uFEFF) agar Excel Indonesia otomatis membaca UTF-8 & pemisah titik koma (;)
     const csvContent =
       "\uFEFF" + [...headerMeta, ...rows, ...footerFormulas].join("\r\n");
 
@@ -306,49 +481,73 @@ export default function MRU_ICEMS_App() {
     URL.revokeObjectURL(url);
   };
 
-
-  const handleAddPhoto = (e) => {
+  // Upload Foto Progres ke Storage "mru-uploads" & Database "progress_photos"
+  const handleAddPhoto = async (e) => {
     e.preventDefault();
     if (!photoPreview || !photoCaption.trim()) return;
-    setProgressPhotos((prev) => [
-      {
-        id: Date.now(),
-        date: new Date().toLocaleDateString("id-ID", {
-          weekday: "long",
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }),
-        stage: photoStage,
-        caption: photoCaption.trim(),
-        imageUrl: photoPreview,
-      },
-      ...prev,
-    ]);
-    setPhotoCaption("");
-    setPhotoPreview(null);
+    setIsSubmitting(true);
+    try {
+      const publicUrl = await uploadDataUrlToSupabase(
+        photoPreview,
+        "progress"
+      );
+      await supabase.from("progress_photos").insert([
+        {
+          project_id: PROJECT_ID,
+          date: new Date().toLocaleDateString("id-ID", {
+            weekday: "long",
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          }),
+          stage: photoStage,
+          caption: photoCaption.trim(),
+          image_url: publicUrl,
+        },
+      ]);
+      await fetchAllData();
+      setPhotoCaption("");
+      setPhotoPreview(null);
+      alert("Foto berhasil diunggah & langsung tampil di portal klien!");
+    } catch (err) {
+      alert("Gagal upload foto: " + err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleAddCco = (e) => {
+  // Tambah CCO ke Supabase
+  const handleAddCco = async (e) => {
     e.preventDefault();
     if (!ccoDesc.trim()) return;
-    setCcoList((prev) => [
+    await supabase.from("cco_items").insert([
       {
-        id: Date.now(),
+        project_id: PROJECT_ID,
         date: new Date().toLocaleDateString("id-ID"),
-        desc: ccoDesc.trim(),
+        description: ccoDesc.trim(),
         amount: Number(ccoAmount) || 0,
         status: "Menunggu ACC Klien",
       },
-      ...prev,
     ]);
+    await fetchAllData();
     setCcoDesc("");
     setCcoAmount("");
   };
 
-  const updateCcoStatus = (id, status) => {
-    setCcoList((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
+  const updateCcoStatus = async (id, status) => {
+    await supabase.from("cco_items").update({ status }).eq("id", id);
+    setCcoList((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, status } : c))
+    );
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4 text-sm">
+        Memeriksa sesi login...
+      </div>
+    );
+  }
 
   if (role === "locked") {
     return (
@@ -360,63 +559,44 @@ export default function MRU_ICEMS_App() {
             </div>
             <h1 className="font-bold text-lg">Akses Internal MRU ICEMS</h1>
             <p className="text-xs text-slate-400">
-              Khusus Direktur & Admin / Lapangan CV Millati Rekayasa Utama
+              Login dengan akun resmi CV Millati Rekayasa Utama
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 bg-slate-900 p-1 rounded-lg text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => {
-                setPinTarget("director");
-                setPinError("");
-              }}
-              className={`py-2 rounded-md ${
-                pinTarget === "director"
-                  ? "bg-amber-500 text-slate-950"
-                  : "text-slate-400"
-              }`}
-            >
-              Direktur
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPinTarget("ops");
-                setPinError("");
-              }}
-              className={`py-2 rounded-md ${
-                pinTarget === "ops"
-                  ? "bg-amber-500 text-slate-950"
-                  : "text-slate-400"
-              }`}
-            >
-              Admin / Lapangan
-            </button>
-          </div>
-
           <form onSubmit={handleLogin} className="space-y-3">
-            <input
-              type="password"
-              inputMode="numeric"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder={`Masukkan PIN ${
-                pinTarget === "director" ? "Direktur" : "Admin"
-              }`}
-              className="w-full text-center tracking-widest text-lg bg-slate-900 border border-slate-600 rounded-lg py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-              autoFocus
-            />
-            {pinError && (
+            <div>
+              <label className="text-xs text-slate-400">Email</label>
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="millatirekayasautama@gmail.com"
+                className="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400">Password</label>
+              <input
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="mt-1 w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+            </div>
+            {loginError && (
               <p className="text-xs text-rose-400 text-center font-medium">
-                {pinError}
+                {loginError}
               </p>
             )}
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold"
+              disabled={isSubmitting}
+              className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-600 text-slate-950 text-sm font-bold"
             >
-              Masuk Panel Internal
+              {isSubmitting ? "Memproses..." : "Masuk Panel Internal"}
             </button>
           </form>
         </div>
@@ -437,26 +617,23 @@ export default function MRU_ICEMS_App() {
                 MRU ICEMS — Panel Internal
               </h1>
               <p className="text-[11px] text-slate-300">
-                CV Millati Rekayasa Utama •{" "}
-                {role === "director" ? "Direktur" : "Admin / Lapangan"}
+                {role === "director" ? "Direktur" : "Admin / Lapangan"} •{" "}
+                {userEmail}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            {role === "director" ? (
+            {userEmail === DIRECTOR_EMAIL && (
               <button
-                onClick={() => setRole("ops")}
+                onClick={() =>
+                  setRole(role === "director" ? "ops" : "director")
+                }
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
               >
-                Buka Tab Admin
-              </button>
-            ) : (
-              <button
-                onClick={() => setRole("director")}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
-              >
-                Kembali ke Direktur
+                {role === "director"
+                  ? "Buka Tab Admin"
+                  : "Kembali ke Direktur"}
               </button>
             )}
             <a
@@ -468,10 +645,10 @@ export default function MRU_ICEMS_App() {
               Lihat Link Klien ↗
             </a>
             <button
-              onClick={() => setRole("locked")}
+              onClick={handleLogout}
               className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white flex items-center gap-1"
             >
-              <Lock className="w-3.5 h-3.5" /> Keluar
+              <LogOut className="w-3.5 h-3.5" /> Keluar
             </button>
           </div>
         </div>
@@ -624,20 +801,15 @@ export default function MRU_ICEMS_App() {
                   />
                 </div>
 
-                {/* Tombol Status Semua Termin (Sinkron ke Layar Klien) */}
                 <div className="sm:col-span-2 lg:col-span-4 space-y-2 pt-1">
                   <p className="text-xs font-semibold text-slate-600">
-                    Status Pembayaran Termin (Klik untuk ubah & tampil ke klien):
+                    Status Pembayaran Termin (Klik untuk ubah & langsung tampil
+                    ke klien):
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     <button
                       type="button"
-                      onClick={() =>
-                        setProjectData((prev) => ({
-                          ...prev,
-                          dpPaid: !prev.dpPaid,
-                        }))
-                      }
+                      onClick={() => toggleTermin("dpPaid")}
                       className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
                         projectData.dpPaid
                           ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -649,12 +821,7 @@ export default function MRU_ICEMS_App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setProjectData((prev) => ({
-                          ...prev,
-                          termin2Paid: !prev.termin2Paid,
-                        }))
-                      }
+                      onClick={() => toggleTermin("termin2Paid")}
                       className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
                         projectData.termin2Paid
                           ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -666,12 +833,7 @@ export default function MRU_ICEMS_App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setProjectData((prev) => ({
-                          ...prev,
-                          termin3Paid: !prev.termin3Paid,
-                        }))
-                      }
+                      onClick={() => toggleTermin("termin3Paid")}
                       className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
                         projectData.termin3Paid
                           ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -683,12 +845,7 @@ export default function MRU_ICEMS_App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        setProjectData((prev) => ({
-                          ...prev,
-                          retensiPaid: !prev.retensiPaid,
-                        }))
-                      }
+                      onClick={() => toggleTermin("retensiPaid")}
                       className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
                         projectData.retensiPaid
                           ? "border-emerald-300 bg-emerald-50 text-emerald-800"
@@ -739,7 +896,9 @@ export default function MRU_ICEMS_App() {
                       </div>
                       <div className="flex flex-wrap gap-2 text-xs font-semibold">
                         <button
-                          onClick={() => updateCcoStatus(c.id, "Disetujui Klien")}
+                          onClick={() =>
+                            updateCcoStatus(c.id, "Disetujui Klien")
+                          }
                           className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white"
                         >
                           ACC Klien
@@ -847,7 +1006,7 @@ export default function MRU_ICEMS_App() {
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
               <h2 className="font-bold text-slate-900 flex items-center gap-2">
                 <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto
-                Progres Lapangan (Tampil ke Klien)
+                Progres Lapangan (Tampil Real-Time ke Klien)
               </h2>
               <form onSubmit={handleAddPhoto} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -896,10 +1055,11 @@ export default function MRU_ICEMS_App() {
                 />
                 <button
                   type="submit"
-                  disabled={!photoPreview || !photoCaption.trim()}
+                  disabled={!photoPreview || !photoCaption.trim() || isSubmitting}
                   className="px-5 py-2.5 rounded-lg bg-emerald-600 disabled:bg-slate-300 text-white text-sm font-semibold flex items-center gap-2"
                 >
-                  <PlusCircle className="w-4 h-4" /> Posting Foto
+                  <PlusCircle className="w-4 h-4" />{" "}
+                  {isSubmitting ? "Mengunggah..." : "Posting Foto"}
                 </button>
               </form>
             </div>
@@ -974,9 +1134,14 @@ export default function MRU_ICEMS_App() {
                   )}
                   <button
                     type="submit"
-                    className="sm:w-44 bg-slate-900 text-white rounded-lg py-2.5 text-sm font-semibold"
+                    disabled={isSubmitting}
+                    className="sm:w-44 bg-slate-900 disabled:bg-slate-400 text-white rounded-lg py-2.5 text-sm font-semibold"
                   >
-                    {editingExpenseId ? "Update Catatan" : "Simpan Catatan"}
+                    {isSubmitting
+                      ? "Menyimpan..."
+                      : editingExpenseId
+                      ? "Update Catatan"
+                      : "Simpan Catatan"}
                   </button>
                 </div>
               </form>
@@ -1010,11 +1175,7 @@ export default function MRU_ICEMS_App() {
                         <Pencil className="w-4 h-4" />
                       </button>
                       <button
-                        onClick={() =>
-                          setExpenses((prev) =>
-                            prev.filter((e) => e.id !== item.id)
-                          )
-                        }
+                        onClick={() => handleDeleteExpense(item.id)}
                         className="text-rose-500"
                         title="Hapus catatan"
                       >
