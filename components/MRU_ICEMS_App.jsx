@@ -609,6 +609,14 @@ export default function MRU_ICEMS_App() {
         }
         autoAlertMsg =
           "\n\n🔔 Otomatis: Progres ≥ 35% — Termin I diset LUNAS, Termin II menjadi MENUNGGU, dan Status Proyek otomatis diperbarui.";
+      } else if (newActual === 0) {
+        updatePayload.termin_1_status = "Menunggu";
+        updatePayload.termin_2_status = "Belum";
+        updatePayload.termin_3_status = "Belum";
+        updatePayload.retention_status = "Garansi";
+        updatePayload.status = "Berjalan";
+        autoAlertMsg =
+          "\n\n🔄 Otomatis: Progres di-reset ke 0% — Termin I menjadi MENUNGGU, Termin II & III menjadi BELUM.";
       } else if (newActual > 0) {
         if (
           !statusInput ||
@@ -1138,12 +1146,12 @@ export default function MRU_ICEMS_App() {
             </div>
 
             <div className="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 rounded-xl p-2.5">
-              <strong>Otomatisasi Penuh Aktif:</strong> Saat Anda menyimpan
-              Realisasi Progres <strong>35%–94%</strong>, Termin I otomatis{" "}
-              <em>Lunas</em> & Termin II <em>Menunggu</em>. Saat{" "}
-              <strong>≥ 95%</strong>, Termin I & II otomatis <em>Lunas</em>,
-              Termin III <em>Menunggu</em>, dan status berubah ke{" "}
-              <em>Finishing</em>.
+              <strong>Otomatisasi Penuh Aktif:</strong> Saat Anda menyimpan{" "}
+              <strong>0%</strong>, semua termin otomatis di-reset. Saat{" "}
+              <strong>35%–94%</strong>, Termin I otomatis <em>Lunas</em> &
+              Termin II <em>Menunggu</em>. Saat <strong>≥ 95%</strong>, Termin I
+              & II <em>Lunas</em>, Termin III <em>Menunggu</em>, dan status
+              menjadi <em>Finishing</em>.
             </div>
 
             <div className="space-y-2.5 pt-1">
