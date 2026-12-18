@@ -267,22 +267,45 @@ export default function MRU_ICEMS_App() {
     setExpReceipt(null);
   };
 
-  const handleExportCSV = () => {
-    const header = "Tanggal,Kategori,Toko/Penerima,Rincian,Nominal (Rp)\n";
-    const rows = expenses
-      .map(
-        (e) =>
-          `"${e.date}","${e.category}","${e.vendor.replace(/"/g, '""')}","${e.desc.replace(/"/g, '""')}",${e.amount}`
-      )
-      .join("\n");
-    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const handleExportCSV = () => {
+    const startRow = 7;
+    const endRow = expenses.length > 0 ? startRow + expenses.length - 1 : startRow;
+
+    const headerMeta = [
+      `REKAP PENGELUARAN PROYEK - CV MILLATI REKAYASA UTAMA`,
+      `Nama Proyek;${projectData.name}`,
+      `Kode Proyek;${projectData.code}`,
+      `RAB Kontrak (Rp);${projectData.rabAccClient}`,
+      `RAP Internal (Rp);${projectData.rapInternal}`,
+      ``,
+      `No;Tanggal;Kategori;Toko/Penerima;Rincian;Nominal (Rp)`,
+    ];
+
+    const rows = expenses.map(
+      (e, idx) =>
+        `${idx + 1};"${e.date}";"${e.category}";"${e.vendor.replace(/"/g, '""')}";"${e.desc.replace(/"/g, '""')}";${e.amount}`
+    );
+
+    const footerFormulas = [
+      `;;;;TOTAL PENGELUARAN;=SUM(F${startRow}:F${endRow})`,
+      `;;;;SISA RAP INTERNAL;=B5-F${endRow + 1}`,
+      `;;;;ESTIMASI MARGIN KOTOR (RAB - RAP);=B4-B5`,
+      `;;;;REALISASI LABA SEMENTARA (RAB - PENGELUARAN);=B4-F${endRow + 1}`,
+    ];
+
+    // Tambah BOM (\uFEFF) agar Excel Indonesia otomatis membaca UTF-8 & pemisah titik koma (;)
+    const csvContent =
+      "\uFEFF" + [...headerMeta, ...rows, ...footerFormulas].join("\r\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Rekap_Pengeluaran_MRU_${projectData.code}.csv`;
+    a.download = `Laporan_Keuangan_MRU_${projectData.code}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
 
   const handleAddPhoto = (e) => {
     e.preventDefault();
