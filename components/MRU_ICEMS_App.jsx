@@ -18,6 +18,7 @@ import {
   Save,
   Trash2,
   TrendingUp,
+  Upload,
   Wallet,
 } from "lucide-react";
 
@@ -121,6 +122,10 @@ export default function MRU_ICEMS_App() {
     termin_2_status: "Belum",
     termin_3_status: "Belum",
     retention_status: "Garansi",
+    termin_1_proof_url: null,
+    termin_2_proof_url: null,
+    termin_3_proof_url: null,
+    retention_proof_url: null,
   });
   const [expenses, setExpenses] = useState([]);
   const [photos, setPhotos] = useState([]);
@@ -133,6 +138,7 @@ export default function MRU_ICEMS_App() {
   const [actualInput, setActualInput] = useState("0");
   const [statusInput, setStatusInput] = useState("Berjalan");
   const [savingSettings, setSavingSettings] = useState(false);
+  const [uploadingProofField, setUploadingProofField] = useState(null);
 
   // Photo upload states
   const [photoStage, setPhotoStage] = useState(STAGE_OPTIONS[0]);
@@ -268,8 +274,6 @@ export default function MRU_ICEMS_App() {
     [project.rab_contract, project.rap_internal]
   );
 
-  // Prioritas pengecekan dari progres TERTINGGI ke terendah
-  // agar banner & pesan WA selalu sinkron dengan progres terbaru
   const activePaymentAlert = useMemo(() => {
     const rab = Number(project.rab_contract) || 0;
     const progress = Number(project.actual_progress) || 0;
@@ -278,10 +282,7 @@ export default function MRU_ICEMS_App() {
       return null;
     }
 
-    if (
-      progress >= 95 &&
-      project.termin_3_status !== "Lunas"
-    ) {
+    if (progress >= 95 && project.termin_3_status !== "Lunas") {
       return {
         title: "Pengingat Pembayaran Termin III (15%)",
         amount: Math.round(rab * 0.15),
@@ -329,6 +330,38 @@ export default function MRU_ICEMS_App() {
     await supabase.auth.signOut();
     setSession(null);
     setViewMode("client");
+  };
+
+  // Upload bukti pembayaran termin (langsung tersinkron ke Portal Klien)
+  const handleUploadTerminProof = async (proofField, file) => {
+    if (!file) return;
+    setUploadingProofField(proofField);
+    try {
+      const compressed = await compressImage(file, 1200, 0.78);
+      const fileName = `termin_proofs/${PROJECT_ID}_${proofField}_${Date.now()}.jpg`;
+      const { error: upErr } = await supabase.storage
+        .from("mru-uploads")
+        .upload(fileName, compressed, { contentType: "image/jpeg" });
+      if (upErr) throw upErr;
+
+      const { data: urlData } = supabase.storage
+        .from("mru-uploads")
+        .getPublicUrl(fileName);
+      const publicUrl = urlData?.publicUrl || "";
+
+      const { error: dbErr } = await supabase
+        .from("projects")
+        .update({ [proofField]: publicUrl })
+        .eq("id", PROJECT_ID);
+      if (dbErr) throw dbErr;
+
+      setProject((prev) => ({ ...prev, [proofField]: publicUrl }));
+      alert("Foto bukti pembayaran berhasil diunggah & tampil di Portal Klien!");
+    } catch (err) {
+      alert("Gagal mengunggah bukti pembayaran: " + (err.message || err));
+    } finally {
+      setUploadingProofField(null);
+    }
   };
 
   const handleAddPhoto = async () => {
@@ -537,7 +570,6 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // OTOMATISASI PENUH saat menyimpan Realisasi Progres (%)
   const handleSaveProjectSettings = async () => {
     setSavingSettings(true);
     try {
@@ -601,7 +633,6 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // 1-klik buka WhatsApp dengan isi pesan yang selalu sinkron
   const handleSendWhatsAppReminder = () => {
     const portalUrl =
       typeof window !== "undefined"
@@ -618,7 +649,7 @@ export default function MRU_ICEMS_App() {
       )}*\n${alertInfo.message}\n`;
     }
 
-    text += `\nCek dokumentasi foto progres harian secara real-time di Portal Klien:\n${portalUrl}\n\nTerima kasih.\n*CV Millati Rekayasa Utama*`;
+    text += `\nCek dokumentasi foto progres & bukti pembayaran secara real-time di Portal Klien:\n${portalUrl}\n\nTerima kasih.\n*CV Millati Rekayasa Utama*`;
 
     window.open(
       `https://wa.me/?text=${encodeURIComponent(text)}`,
@@ -826,37 +857,51 @@ export default function MRU_ICEMS_App() {
                 desc: "Persiapan & Pengukuran",
                 amount: Math.round((project.rab_contract || 0) * 0.4),
                 status: project.termin_1_status || "Menunggu",
+                proofUrl: project.termin_1_proof_url,
               },
               {
                 label: "Termin II (40%)",
                 desc: "Struktur, Atap, Plafon & Granit",
                 amount: Math.round((project.rab_contract || 0) * 0.4),
                 status: project.termin_2_status || "Belum",
+                proofUrl: project.termin_2_proof_url,
               },
               {
                 label: "Termin III (15%)",
                 desc: "Saat BAST-1 Selesai",
                 amount: Math.round((project.rab_contract || 0) * 0.15),
                 status: project.termin_3_status || "Belum",
+                proofUrl: project.termin_3_proof_url,
               },
               {
                 label: "Retensi (5%)",
                 desc: "14 Hari Masa Pemeliharaan",
                 amount: Math.round((project.rab_contract || 0) * 0.05),
                 status: project.retention_status || "Garansi",
+                proofUrl: project.retention_proof_url,
               },
             ].map((t, idx) => (
               <div
                 key={idx}
-                className="flex items-center justify-between border-t border-slate-100 pt-2.5 first:border-0 first:pt-0"
+                className="flex items-center justify-between border-t border-slate-100 pt-2.5 first:border-0 first:pt-0 gap-2"
               >
                 <div>
                   <p className="text-sm font-semibold text-slate-900">
                     {t.label}
                   </p>
                   <p className="text-xs text-slate-500">{t.desc}</p>
+                  {t.proofUrl && (
+                    <a
+                      href={t.proofUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-0.5"
+                    >
+                      <Receipt className="w-3 h-3" /> Lihat Bukti Pembayaran
+                    </a>
+                  )}
                 </div>
-                <div className="text-right">
+                <div className="text-right shrink-0">
                   <p className="text-sm font-bold text-slate-900">
                     {formatRupiah(t.amount)}
                   </p>
@@ -1101,46 +1146,93 @@ export default function MRU_ICEMS_App() {
               <em>Finishing</em>.
             </div>
 
-            <div className="space-y-2 pt-1">
+            <div className="space-y-2.5 pt-1">
               <p className="text-xs text-slate-500">
-                Status Pembayaran Termin (klik untuk ubah manual jika perlu):
+                Status Pembayaran & Bukti Transfer Termin (langsung tampil ke
+                klien):
               </p>
               {[
                 {
                   key: "termin_1_status",
+                  proofKey: "termin_1_proof_url",
                   label: "Termin I (DP 40%)",
                   val: project.termin_1_status || "Menunggu",
+                  proofUrl: project.termin_1_proof_url,
                 },
                 {
                   key: "termin_2_status",
+                  proofKey: "termin_2_proof_url",
                   label: "Termin II (40%)",
                   val: project.termin_2_status || "Belum",
+                  proofUrl: project.termin_2_proof_url,
                 },
                 {
                   key: "termin_3_status",
+                  proofKey: "termin_3_proof_url",
                   label: "Termin III (15%)",
                   val: project.termin_3_status || "Belum",
+                  proofUrl: project.termin_3_proof_url,
                 },
                 {
                   key: "retention_status",
+                  proofKey: "retention_proof_url",
                   label: "Retensi (5%)",
                   val: project.retention_status || "Garansi",
+                  proofUrl: project.retention_proof_url,
                 },
               ].map((t) => (
-                <button
+                <div
                   key={t.key}
-                  type="button"
-                  onClick={() => cycleTerminStatus(t.key, t.val)}
-                  className={`w-full py-2.5 px-3 rounded-xl text-sm font-semibold border transition ${
-                    t.val === "Lunas"
-                      ? "bg-emerald-50 border-emerald-300 text-emerald-700"
-                      : t.val === "Menunggu"
-                      ? "bg-amber-50 border-amber-300 text-amber-800"
-                      : "bg-slate-50 border-slate-200 text-slate-700"
-                  }`}
+                  className="space-y-1.5 border border-slate-200 rounded-xl p-2 bg-slate-50/60"
                 >
-                  {t.label}: {t.val}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => cycleTerminStatus(t.key, t.val)}
+                    className={`w-full py-2 px-3 rounded-lg text-sm font-semibold border transition ${
+                      t.val === "Lunas"
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-700"
+                        : t.val === "Menunggu"
+                        ? "bg-amber-50 border-amber-300 text-amber-800"
+                        : "bg-white border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {t.label}: {t.val}
+                  </button>
+                  <div className="flex items-center justify-between px-1">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer hover:text-blue-600">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingProofField === t.proofKey
+                          ? "Mengunggah..."
+                          : t.proofUrl
+                          ? "Ganti Foto Bukti"
+                          : "Upload Foto Bukti"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        disabled={uploadingProofField === t.proofKey}
+                        onChange={(e) =>
+                          handleUploadTerminProof(
+                            t.proofKey,
+                            e.target.files?.[0] || null
+                          )
+                        }
+                      />
+                    </label>
+                    {t.proofUrl && (
+                      <a
+                        href={t.proofUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[11px] font-semibold text-blue-600 hover:underline"
+                      >
+                        Lihat Bukti ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
 
