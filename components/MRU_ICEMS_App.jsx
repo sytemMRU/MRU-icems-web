@@ -25,7 +25,7 @@ const DIRECTOR_PIN = "020296";
 const OPS_PIN = "020295";
 
 export default function MRU_ICEMS_App() {
-  const [role, setRole] = useState("locked"); // locked | director | ops
+  const [role, setRole] = useState("locked");
   const [pinTarget, setPinTarget] = useState("director");
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState("");
@@ -34,6 +34,7 @@ export default function MRU_ICEMS_App() {
     name: "Pembangunan Kios Donat Mooi Jombang",
     location: "Kabupaten Jombang, Jawa Timur",
     code: "PRJ-2026-002",
+    durationDays: 42,
     startDate: "Menunggu SPK & DP Termin I",
     rabAccClient: 86272000,
     rapInternal: 69000000,
@@ -41,6 +42,9 @@ export default function MRU_ICEMS_App() {
     progressActual: 0,
     status: "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)",
     dpPaid: false,
+    termin2Paid: false,
+    termin3Paid: false,
+    retensiPaid: false,
   });
 
   const [editRap, setEditRap] = useState(69000000);
@@ -64,7 +68,7 @@ export default function MRU_ICEMS_App() {
   const [viewReceiptModal, setViewReceiptModal] = useState(null);
 
   const [progressPhotos, setProgressPhotos] = useState([]);
-  const [photoDivision, setPhotoDivision] = useState("I");
+  const [photoStage, setPhotoStage] = useState("Tahap 1 - Persiapan");
   const [photoCaption, setPhotoCaption] = useState("");
   const [photoPreview, setPhotoPreview] = useState(null);
 
@@ -96,12 +100,14 @@ export default function MRU_ICEMS_App() {
       const savedProject = localStorage.getItem("mru_project_v3");
       if (savedProject) {
         const p = JSON.parse(savedProject);
-        setProjectData(p);
-        setEditRap(p.rapInternal);
-        setEditTarget(p.progressTarget);
-        setEditActual(p.progressActual);
+        setProjectData((prev) => ({ ...prev, ...p }));
+        setEditRap(p.rapInternal ?? 69000000);
+        setEditTarget(p.progressTarget ?? 0);
+        setEditActual(p.progressActual ?? 0);
         setEditStartDate(p.startDate || "Menunggu SPK & DP Termin I");
-        setEditStatus(p.status);
+        setEditStatus(
+          p.status || "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)"
+        );
       }
       const savedExp = localStorage.getItem("mru_expenses_v3");
       if (savedExp) setExpenses(JSON.parse(savedExp));
@@ -290,7 +296,7 @@ export default function MRU_ICEMS_App() {
           month: "long",
           year: "numeric",
         }),
-        division: photoDivision,
+        stage: photoStage,
         caption: photoCaption.trim(),
         imageUrl: photoPreview,
       },
@@ -315,6 +321,10 @@ export default function MRU_ICEMS_App() {
     ]);
     setCcoDesc("");
     setCcoAmount("");
+  };
+
+  const updateCcoStatus = (id, status) => {
+    setCcoList((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
   };
 
   if (role === "locked") {
@@ -411,12 +421,19 @@ export default function MRU_ICEMS_App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            {role === "director" && (
+            {role === "director" ? (
               <button
                 onClick={() => setRole("ops")}
                 className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
               >
                 Buka Tab Admin
+              </button>
+            ) : (
+              <button
+                onClick={() => setRole("director")}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
+              >
+                Kembali ke Direktur
               </button>
             )}
             <a
@@ -512,8 +529,8 @@ export default function MRU_ICEMS_App() {
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-bold text-slate-900 flex items-center gap-2">
-                  <Save className="w-4 h-4 text-amber-600" /> Pengaturan RAP &
-                  Progres
+                  <Save className="w-4 h-4 text-amber-600" /> Pengaturan RAP,
+                  Progres & Termin
                 </h2>
                 <button
                   type="button"
@@ -576,32 +593,97 @@ export default function MRU_ICEMS_App() {
                   <label className="text-xs font-semibold text-slate-600">
                     Status Proyek (Tampil ke Klien)
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
                   />
                 </div>
-                <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3">
+
+                {/* Tombol Status Semua Termin (Sinkron ke Layar Klien) */}
+                <div className="sm:col-span-2 lg:col-span-4 space-y-2 pt-1">
+                  <p className="text-xs font-semibold text-slate-600">
+                    Status Pembayaran Termin (Klik untuk ubah & tampil ke klien):
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProjectData((prev) => ({
+                          ...prev,
+                          dpPaid: !prev.dpPaid,
+                        }))
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                        projectData.dpPaid
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-amber-300 bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      Termin I (DP 40%):{" "}
+                      {projectData.dpPaid ? "LUNAS" : "Menunggu"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProjectData((prev) => ({
+                          ...prev,
+                          termin2Paid: !prev.termin2Paid,
+                        }))
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                        projectData.termin2Paid
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-slate-300 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      Termin II (40%):{" "}
+                      {projectData.termin2Paid ? "LUNAS" : "Belum"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProjectData((prev) => ({
+                          ...prev,
+                          termin3Paid: !prev.termin3Paid,
+                        }))
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                        projectData.termin3Paid
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-slate-300 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      Termin III (15%):{" "}
+                      {projectData.termin3Paid ? "LUNAS" : "Belum"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProjectData((prev) => ({
+                          ...prev,
+                          retensiPaid: !prev.retensiPaid,
+                        }))
+                      }
+                      className={`px-3 py-2 rounded-lg border text-xs font-semibold ${
+                        projectData.retensiPaid
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : "border-slate-300 bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      Retensi (5%):{" "}
+                      {projectData.retensiPaid ? "SELESAI" : "Garansi"}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3 pt-2">
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                    className="px-5 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold"
                   >
                     Simpan Pengaturan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setProjectData((prev) => ({
-                        ...prev,
-                        dpPaid: !prev.dpPaid,
-                      }))
-                    }
-                    className="px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold"
-                  >
-                    DP Termin I: {projectData.dpPaid ? "LUNAS" : "Menunggu"}{" "}
-                    (Klik Ubah)
                   </button>
                   {saveNotice && (
                     <span className="text-xs font-semibold text-emerald-600">
@@ -611,6 +693,46 @@ export default function MRU_ICEMS_App() {
                 </div>
               </form>
             </div>
+
+            {ccoList.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100">
+                  <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                    <FileCheck2 className="w-4 h-4 text-blue-600" /> Kontrol
+                    Pekerjaan Tambah / Kurang (CCO)
+                  </h2>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {ccoList.map((c) => (
+                    <div
+                      key={c.id}
+                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-800">{c.desc}</p>
+                        <p className="text-xs text-slate-500">
+                          {c.date} • {formatRp(c.amount)} • Status: {c.status}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                        <button
+                          onClick={() => updateCcoStatus(c.id, "Disetujui Klien")}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white"
+                        >
+                          ACC Klien
+                        </button>
+                        <button
+                          onClick={() => updateCcoStatus(c.id, "Dibatalkan")}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 text-white"
+                        >
+                          Batalkan
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -707,17 +829,25 @@ export default function MRU_ICEMS_App() {
               <form onSubmit={handleAddPhoto} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <select
-                    value={photoDivision}
-                    onChange={(e) => setPhotoDivision(e.target.value)}
+                    value={photoStage}
+                    onChange={(e) => setPhotoStage(e.target.value)}
                     className="rounded-lg border border-slate-300 p-2.5 text-sm bg-white"
                   >
-                    <option value="I">Divisi I - Persiapan</option>
-                    <option value="II">Divisi II - Pondasi & Beton</option>
-                    <option value="III">Divisi III - Hebel & Counter</option>
-                    <option value="IV">Divisi IV - Atap & Plafon</option>
-                    <option value="V">Divisi V - Lantai & Cat</option>
-                    <option value="VI">Divisi VI - Fasad & Keamanan</option>
-                    <option value="VII">Divisi VII - Interior & MEP</option>
+                    <option value="Tahap 1 - Persiapan">
+                      Tahap 1 - Persiapan & Pengukuran
+                    </option>
+                    <option value="Tahap 2 - Struktur">
+                      Tahap 2 - Pondasi, Struktur & Dinding
+                    </option>
+                    <option value="Tahap 3 - Atap & MEP">
+                      Tahap 3 - Atap, Plafon, Lantai & MEP
+                    </option>
+                    <option value="Tahap 4 - Fasad & Interior">
+                      Tahap 4 - Fasad, Branding & Interior
+                    </option>
+                    <option value="Tahap 5 - BAST-1 & Retensi">
+                      Tahap 5 - Serah Terima (BAST-1) & Retensi
+                    </option>
                   </select>
                   <label className="sm:col-span-2 flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl p-2.5 cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
                     <ImageIcon className="w-4 h-4 text-emerald-600" />
