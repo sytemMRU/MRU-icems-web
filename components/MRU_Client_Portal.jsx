@@ -10,35 +10,38 @@ import {
   Calendar,
   FileCheck2,
   ShieldCheck,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  Mail,
+  Phone,
 } from "lucide-react";
 
-const DIVISIONS = [
-  { id: "I", name: "Pekerjaan Persiapan", budget: 3550000, weight: "4,11%" },
+const MILESTONES = [
   {
-    id: "II",
-    name: "Pondasi & Struktur Beton Bertulang",
-    budget: 12360000,
-    weight: "14,33%",
+    step: "1",
+    title: "Persiapan & Pengukuran Lahan",
+    desc: "Penandatanganan SPK, pemesanan material fabrikasi, SMKK/K3 & bouwplank.",
   },
   {
-    id: "III",
-    name: "Dinding Bata Ringan (Hebel) & Meja Counter",
-    budget: 11567000,
-    weight: "13,41%",
+    step: "2",
+    title: "Pondasi, Struktur & Dinding",
+    desc: "Pondasi tapak, sloof, kolom, rabat lantai, hebel & meja counter.",
   },
-  { id: "IV", name: "Pekerjaan Atap & Plafon", budget: 10217500, weight: "11,84%" },
   {
-    id: "V",
-    name: "Lantai, Pintu & Pengecatan",
-    budget: 10234000,
-    weight: "11,86%",
+    step: "3",
+    title: "Atap, Plafon, Lantai & MEP",
+    desc: "Baja ringan, genteng, gypsum, granit 60x60, pintu, cat & instalasi listrik.",
   },
-  { id: "VI", name: "Fasad & Keamanan", budget: 25150000, weight: "29,15%" },
   {
-    id: "VII",
-    name: "Interior Furniture, Kelistrikan & Ventilasi (MEP)",
-    budget: 13193500,
-    weight: "15,29%",
+    step: "4",
+    title: "Fasad, Branding & Interior",
+    desc: "Rolling shutter perforated, lisplank ACP, huruf timbul 3D & meja HPL.",
+  },
+  {
+    step: "5",
+    title: "Serah Terima (BAST-1) & Retensi",
+    desc: "Inspeksi akhir bersama klien dan masa pemeliharaan 14 hari kalender.",
   },
 ];
 
@@ -64,7 +67,6 @@ export default function MRU_Client_Portal() {
       const savedProject = localStorage.getItem("mru_project_v3");
       if (savedProject) {
         const parsed = JSON.parse(savedProject);
-        // Hanya ambil field publik klien (tanpa RAP)
         setProjectData((prev) => ({
           ...prev,
           name: parsed.name || prev.name,
@@ -92,9 +94,18 @@ export default function MRU_Client_Portal() {
       maximumFractionDigits: 0,
     }).format(num || 0);
 
+  const getMilestoneState = (stepNum) => {
+    const p = projectData.progressActual;
+    if (stepNum === 1) return p >= 10 || projectData.dpPaid ? "done" : "active";
+    if (stepNum === 2) return p >= 35 ? "done" : p >= 10 ? "active" : "pending";
+    if (stepNum === 3) return p >= 65 ? "done" : p >= 35 ? "active" : "pending";
+    if (stepNum === 4) return p >= 95 ? "done" : p >= 65 ? "active" : "pending";
+    return p >= 100 ? "done" : p >= 95 ? "active" : "pending";
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-14">
-      {/* Header Resmi Klien - Tanpa Tombol Admin/Direktur */}
+      {/* Header Resmi Klien */}
       <header className="bg-slate-900 text-white shadow-sm print:bg-white print:text-slate-900 print:border-b print:border-slate-300">
         <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -188,33 +199,59 @@ export default function MRU_Client_Portal() {
               Skema Pembayaran Termin
             </h3>
             <ul className="space-y-2.5 text-sm">
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin I / DP (40%)</span>
-                <span
-                  className={`font-semibold text-right ${
-                    projectData.dpPaid ? "text-emerald-600" : "text-amber-600"
-                  }`}
-                >
-                  Rp 34.508.800 ({projectData.dpPaid ? "Lunas" : "Menunggu"})
-                </span>
+              <li className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <p className="text-slate-700 font-medium">Termin I / DP (40%)</p>
+                  <p className="text-[11px] text-slate-400">SPK & Pemesanan Material</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-900">Rp 34.508.800</p>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      projectData.dpPaid
+                        ? "bg-emerald-100 text-emerald-700"
+                        : "bg-amber-100 text-amber-700"
+                    }`}
+                  >
+                    {projectData.dpPaid ? "Lunas" : "Menunggu"}
+                  </span>
+                </div>
               </li>
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin II (40%)</span>
-                <span className="font-semibold text-slate-700 text-right">
-                  Rp 34.508.800
-                </span>
+              <li className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <p className="text-slate-700 font-medium">Termin II (40%)</p>
+                  <p className="text-[11px] text-slate-400">Struktur, Atap, Plafon & Granit</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-900">Rp 34.508.800</p>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                    Belum Jatuh Tempo
+                  </span>
+                </div>
               </li>
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin III (15%)</span>
-                <span className="font-semibold text-slate-500 text-right">
-                  Rp 12.940.800 (BAST-1)
-                </span>
+              <li className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <p className="text-slate-700 font-medium">Termin III (15%)</p>
+                  <p className="text-[11px] text-slate-400">Saat BAST-1 Selesai</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-900">Rp 12.940.800</p>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                    Belum Jatuh Tempo
+                  </span>
+                </div>
               </li>
-              <li className="flex justify-between gap-2">
-                <span className="text-slate-600">Retensi (5%)</span>
-                <span className="font-semibold text-slate-500 text-right">
-                  Rp 4.313.600 (14 hari)
-                </span>
+              <li className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-slate-700 font-medium">Retensi (5%)</p>
+                  <p className="text-[11px] text-slate-400">14 Hari Masa Pemeliharaan</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-slate-900">Rp 4.313.600</p>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">
+                    Garansi BAST-2
+                  </span>
+                </div>
               </li>
             </ul>
           </div>
@@ -273,30 +310,61 @@ export default function MRU_Client_Portal() {
           )}
         </div>
 
-        {/* Lingkup Pekerjaan per Divisi (Versi Mobile-Friendly Kartu Rapi) */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-          <h3 className="font-bold text-slate-900">
-            Lingkup Pekerjaan per Divisi (Sesuai RAB)
-          </h3>
-          <div className="divide-y divide-slate-100">
-            {DIVISIONS.map((div) => (
-              <div
-                key={div.id}
-                className="py-3 flex items-start justify-between gap-3"
-              >
-                <div>
-                  <p className="text-xs font-bold text-emerald-700">
-                    Divisi {div.id} • Bobot {div.weight}
-                  </p>
-                  <p className="text-sm text-slate-800 font-medium">
-                    {div.name}
-                  </p>
+        {/* Tahapan Pelaksanaan Proyek (Pengganti Lingkup per Divisi) */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-slate-900">
+              Tahapan Pelaksanaan Proyek (Milestone)
+            </h3>
+            <span className="text-[11px] font-semibold text-slate-500">
+              42 Hari Kalender
+            </span>
+          </div>
+          <div className="space-y-3">
+            {MILESTONES.map((m, idx) => {
+              const state = getMilestoneState(idx + 1);
+              return (
+                <div
+                  key={m.step}
+                  className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
+                >
+                  <div className="mt-0.5 shrink-0">
+                    {state === "done" ? (
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                    ) : state === "active" ? (
+                      <Clock className="w-5 h-5 text-amber-500" />
+                    ) : (
+                      <div className="w-5 h-5 rounded-full border-2 border-slate-300 flex items-center justify-center text-[10px] font-bold text-slate-400">
+                        {m.step}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-bold text-slate-800">
+                        {m.title}
+                      </p>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          state === "done"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : state === "active"
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-slate-200 text-slate-500"
+                        }`}
+                      >
+                        {state === "done"
+                          ? "Selesai"
+                          : state === "active"
+                          ? "Berjalan"
+                          : "Tahap Berikutnya"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">{m.desc}</p>
+                  </div>
                 </div>
-                <p className="text-sm font-bold text-slate-900 whitespace-nowrap">
-                  {formatRp(div.budget)}
-                </p>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -327,6 +395,32 @@ export default function MRU_Client_Portal() {
             </div>
           </div>
         )}
+
+        {/* Ketentuan Garansi & Kontak Resmi */}
+        <div className="bg-slate-900 text-slate-300 rounded-2xl p-5 text-xs space-y-3 print:bg-slate-50 print:text-slate-700 print:border print:border-slate-300">
+          <p className="font-bold text-white text-sm print:text-slate-900">
+            CV Millati Rekayasa Utama — Design, Renovation & Construction
+          </p>
+          <p className="flex items-start gap-2">
+            <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-400" />
+            Jl. Kedungkwali VII No. 36 B, Kel. Miji, Kec. Kranggan, Kota
+            Mojokerto, Jawa Timur
+          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <span className="flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-emerald-400" /> 0815-5497-4033
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-emerald-400" />{" "}
+              millatirekayasautama@gmail.com
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 border-t border-slate-700 pt-2.5 print:border-slate-300 print:text-slate-600">
+            * Masa pemeliharaan (retensi) konstruksi berlaku selama 14 hari
+            kalender sejak BAST-1. Rincian teknis mengacu pada dokumen RAB resmi
+            yang telah disepakati bersama.
+          </p>
+        </div>
 
         {/* Footer Kop & Tanda Tangan untuk Cetak PDF */}
         <div className="hidden print:grid grid-cols-2 gap-8 pt-8 text-xs text-center text-slate-700">
