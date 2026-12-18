@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   LayoutDashboard,
   ClipboardList,
@@ -9,25 +9,48 @@ import {
   AlertTriangle,
   CheckCircle2,
   XCircle,
-  Wifi,
-  WifiOff,
-  Camera,
-  FileText,
   Lock,
+  Unlock,
   TrendingUp,
   Wallet,
   Building2,
+  FileText,
+  PlusCircle,
+  Trash2,
 } from "lucide-react";
 
-export default function MRU_ICEMS_App() {
-  const [role, setRole] = useState("director"); // director | ops | client
-  const [offlineMode, setOfflineMode] = useState(false);
-  const [offlineQueue, setOfflineQueue] = useState([]);
-  const [reportText, setReportText] = useState("");
-  const [purchaseAmount, setPurchaseAmount] = useState("");
-  const [purchaseAlert, setPurchaseAlert] = useState(null);
+const DIRECTOR_PIN = "020296";
+const OPS_PIN = "020295";
 
-    const [approvals, setApprovals] = useState([
+export default function MRU_ICEMS_App() {
+  // Default langsung ke Portal Klien agar aman saat link dibuka klien
+  const [role, setRole] = useState("client"); // client | director | ops
+  const [unlockedDirector, setUnlockedDirector] = useState(false);
+  const [unlockedOps, setUnlockedOps] = useState(false);
+  const [pinModal, setPinModal] = useState(null); // null | "director" | "ops"
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+
+  // Data Proyek Utama (Pembangunan Kios Donat Mooi Jombang)
+  const [projectData, setProjectData] = useState({
+    name: "Pembangunan Kios Donat Mooi Jombang",
+    location: "Kabupaten Jombang, Jawa Timur",
+    code: "PRJ-2026-002",
+    rabAccClient: 86272000,
+    rapInternal: 69000000,
+    progressTarget: 0,
+    progressActual: 0,
+    status: "Persiapan / Menunggu Termin I (DP 40% - Rp34.508.800)",
+  });
+
+  // Catatan Pengeluaran (Belanja Material & Gaji Tukang) - Tersimpan di Browser
+  const [expenses, setExpenses] = useState([]);
+  const [expDesc, setExpDesc] = useState("");
+  const [expCategory, setExpCategory] = useState("Material");
+  const [expAmount, setExpAmount] = useState("");
+
+  // Antrean Persetujuan PO
+  const [approvals, setApprovals] = useState([
     {
       id: "PO-2026-0016",
       project: "Pembangunan Kios Donat Mooi - Jombang",
@@ -46,18 +69,28 @@ export default function MRU_ICEMS_App() {
     },
   ]);
 
-  const projectData = {
-    name: "Pembangunan Kios Donat Mooi Jombang",
-    location: "Kabupaten Jombang, Jawa Timur",
-    code: "PRJ-2026-002",
-    rabAccClient: 86272000, // Grand Total RAB Penawaran di PDF
-    rapInternal: 69000000,  // Contoh estimasi RAP internal 80% (silakan sesuaikan angka riil Anda)
-    actualSpent: 0,         // Ubah sesuai pengeluaran aktual berjalan
-    progressTarget: 0,      // Ubah sesuai target progres minggu berjalan (%)
-    progressActual: 0,      // Ubah sesuai realisasi progres lapangan (%)
-    status: "Persiapan / Menunggu Termin I (DP 40% - Rp34.508.800)",
-  };
+  // Load data tersimpan dari HP/browser saat pertama kali dibuka
+  useEffect(() => {
+    try {
+      const savedExp = localStorage.getItem("mru_expenses_v1");
+      if (savedExp) setExpenses(JSON.parse(savedExp));
+    } catch (e) {
+      // Abaikan jika localStorage tidak tersedia
+    }
+  }, []);
 
+  // Simpan otomatis ke HP/browser setiap kali pengeluaran berubah
+  useEffect(() => {
+    try {
+      localStorage.setItem("mru_expenses_v1", JSON.stringify(expenses));
+    } catch (e) {
+      // Abaikan
+    }
+  }, [expenses]);
+
+  const totalSpent = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const rapRemaining = projectData.rapInternal - totalSpent;
+  const estMargin = projectData.rabAccClient - projectData.rapInternal;
 
   const formatRp = (num) =>
     new Intl.NumberFormat("id-ID", {
@@ -66,56 +99,78 @@ export default function MRU_ICEMS_App() {
       maximumFractionDigits: 0,
     }).format(num);
 
+  const handleSelectRole = (targetRole) => {
+    if (targetRole === "client") {
+      setRole("client");
+      return;
+    }
+    if (targetRole === "director" && !unlockedDirector) {
+      setPinModal("director");
+      setPinInput("");
+      setPinError("");
+      return;
+    }
+    if (targetRole === "ops" && !unlockedOps) {
+      setPinModal("ops");
+      setPinInput("");
+      setPinError("");
+      return;
+    }
+    setRole(targetRole);
+  };
+
+  const handleVerifyPin = (e) => {
+    e.preventDefault();
+    if (pinModal === "director") {
+      if (pinInput === DIRECTOR_PIN) {
+        setUnlockedDirector(true);
+        setRole("director");
+        setPinModal(null);
+      } else {
+        setPinError("PIN Direktur salah.");
+      }
+    } else if (pinModal === "ops") {
+      if (pinInput === OPS_PIN || pinInput === DIRECTOR_PIN) {
+        setUnlockedOps(true);
+        setRole("ops");
+        setPinModal(null);
+      } else {
+        setPinError("PIN Admin/Lapangan salah.");
+      }
+    }
+  };
+
+  const handleLockAll = () => {
+    setUnlockedDirector(false);
+    setUnlockedOps(false);
+    setRole("client");
+  };
+
+  const handleAddExpense = (e) => {
+    e.preventDefault();
+    const val = Number(expAmount);
+    if (!expDesc.trim() || !val || val <= 0) return;
+    const newItem = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString("id-ID"),
+      category: expCategory,
+      desc: expDesc.trim(),
+      amount: val,
+    };
+    setExpenses((prev) => [newItem, ...prev]);
+    setExpDesc("");
+    setExpAmount("");
+  };
+
+  const handleDeleteExpense = (id) => {
+    setExpenses((prev) => prev.filter((item) => item.id !== id));
+  };
+
   const handleApproval = (id, decision) => {
     setApprovals((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status: decision } : a))
     );
   };
-
-  const handleSendReport = (e) => {
-    e.preventDefault();
-    if (!reportText.trim()) return;
-    const newEntry = {
-      id: Date.now(),
-      text: reportText,
-      time: new Date().toLocaleTimeString("id-ID"),
-      synced: !offlineMode,
-    };
-    setOfflineQueue((prev) => [newEntry, ...prev]);
-    setReportText("");
-  };
-
-  const handleSyncOffline = () => {
-    setOfflineMode(false);
-    setOfflineQueue((prev) => prev.map((item) => ({ ...item, synced: true })));
-  };
-
-  const handleCheckBudget = (e) => {
-    e.preventDefault();
-    const val = Number(purchaseAmount);
-    const rapLeft = projectData.rapInternal - projectData.actualSpent;
-    if (!val || val <= 0) return;
-
-    if (val > rapLeft) {
-      setPurchaseAlert({
-        type: "error",
-        msg: `DIBLOKIR OTOMATIS: Nominal ${formatRp(val)} melebihi sisa RAP internal (${formatRp(rapLeft)}). Perlu persetujuan khusus Direktur.`,
-      });
-    } else if (val <= 500000) {
-      setPurchaseAlert({
-        type: "ok",
-        msg: `JALUR KAS KECIL (≤ Rp500rb): Diizinkan. Wajib unggah foto nota asli untuk memotong RAP internal.`,
-      });
-    } else {
-      setPurchaseAlert({
-        type: "ok",
-        msg: `JALUR FORMAL PO (> Rp500rb): Dalam batas RAP. Diteruskan ke antrean Approval 1-Klik Direktur.`,
-      });
-    }
-  };
-
-  const rapRemaining = projectData.rapInternal - projectData.actualSpent;
-  const estMargin = projectData.rabAccClient - projectData.rapInternal;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-12">
@@ -135,31 +190,39 @@ export default function MRU_ICEMS_App() {
           </div>
 
           {/* Role Switcher */}
-          <div className="flex bg-slate-800 p-1 rounded-lg text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-1 bg-slate-800 p-1 rounded-lg text-xs font-medium">
             <button
-              onClick={() => setRole("director")}
+              onClick={() => handleSelectRole("director")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
                 role === "director"
                   ? "bg-amber-500 text-slate-950"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <LayoutDashboard className="w-3.5 h-3.5" />
+              {unlockedDirector ? (
+                <Unlock className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
               Direktur
             </button>
             <button
-              onClick={() => setRole("ops")}
+              onClick={() => handleSelectRole("ops")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
                 role === "ops"
                   ? "bg-amber-500 text-slate-950"
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <ClipboardList className="w-3.5 h-3.5" />
+              {unlockedOps ? (
+                <Unlock className="w-3.5 h-3.5" />
+              ) : (
+                <Lock className="w-3.5 h-3.5" />
+              )}
               Admin / Lapangan
             </button>
             <button
-              onClick={() => setRole("client")}
+              onClick={() => handleSelectRole("client")}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition ${
                 role === "client"
                   ? "bg-emerald-500 text-white"
@@ -169,9 +232,68 @@ export default function MRU_ICEMS_App() {
               <Users className="w-3.5 h-3.5" />
               Portal Klien
             </button>
+            {(unlockedDirector || unlockedOps) && (
+              <button
+                onClick={handleLockAll}
+                className="px-2.5 py-1.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-white text-[11px]"
+                title="Kunci kembali akses internal"
+              >
+                Kunci
+              </button>
+            )}
           </div>
         </div>
       </header>
+
+      {/* Modal PIN */}
+      {pinModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-xs w-full p-6 shadow-xl space-y-4">
+            <div className="text-center space-y-1">
+              <div className="mx-auto w-10 h-10 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center">
+                <Lock className="w-5 h-5" />
+              </div>
+              <h2 className="font-bold text-slate-900">
+                Masukkan PIN {pinModal === "director" ? "Direktur" : "Admin / Lapangan"}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Area internal dilindungi agar data RAP tetap rahasia.
+              </p>
+            </div>
+            <form onSubmit={handleVerifyPin} className="space-y-3">
+              <input
+                type="password"
+                inputMode="numeric"
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value)}
+                placeholder="Ketik PIN..."
+                className="w-full text-center tracking-widest text-lg border border-slate-300 rounded-lg py-2 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                autoFocus
+              />
+              {pinError && (
+                <p className="text-xs text-rose-600 text-center font-medium">
+                  {pinError}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPinModal(null)}
+                  className="flex-1 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                >
+                  Buka Akses
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <main className="max-w-6xl mx-auto px-4 mt-6 space-y-6">
         {/* ================= DIRECTOR VIEW ================= */}
@@ -181,13 +303,11 @@ export default function MRU_ICEMS_App() {
               <ShieldCheck className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div className="text-sm text-amber-900">
                 <span className="font-semibold">Mode Kendali Direktur:</span>{" "}
-                RAB (yang sudah di-ACC klien) dan RAP (dapur biaya internal)
-                dipisahkan secara tegas. Margin perusahaan tidak pernah tampil
-                di Portal Klien.
+                RAB (ACC Klien) dan RAP (Internal) terpisah. Setiap catatan
+                belanja & gaji tukang di tab Admin otomatis memotong sisa RAP.
               </div>
             </div>
 
-            {/* 4 Key Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
@@ -198,7 +318,7 @@ export default function MRU_ICEMS_App() {
                   {formatRp(projectData.rabAccClient)}
                 </p>
                 <p className="text-[11px] text-emerald-600 mt-1">
-                  Tampil transparan ke klien
+                  Tampil di Portal Klien
                 </p>
               </div>
 
@@ -218,10 +338,10 @@ export default function MRU_ICEMS_App() {
               <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
                 <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
                   <Wallet className="w-3.5 h-3.5 text-blue-600" />
-                  Biaya Aktual & Estimasi Margin
+                  Total Belanja & Gaji Tukang
                 </p>
                 <p className="text-xl font-bold text-slate-900 mt-1">
-                  {formatRp(projectData.actualSpent)}
+                  {formatRp(totalSpent)}
                 </p>
                 <p className="text-[11px] text-blue-600 mt-1">
                   Margin kotor rencana: {formatRp(estMargin)}
@@ -242,7 +362,7 @@ export default function MRU_ICEMS_App() {
               </div>
             </div>
 
-            {/* 1-Click Approval Queue */}
+            {/* Antrean Persetujuan PO */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="font-bold text-slate-900">
@@ -282,7 +402,6 @@ export default function MRU_ICEMS_App() {
                           (Sisa RAP item: {formatRp(item.rapRemaining)})
                         </p>
                       </div>
-
                       <div className="flex items-center gap-2">
                         {item.status === "pending" ? (
                           <>
@@ -307,9 +426,7 @@ export default function MRU_ICEMS_App() {
                                 : "bg-rose-100 text-rose-700"
                             }`}
                           >
-                            {item.status === "approved"
-                              ? "DISETUJUI"
-                              : "DITOLAK"}
+                            {item.status === "approved" ? "DISETUJUI" : "DITOLAK"}
                           </span>
                         )}
                       </div>
@@ -321,132 +438,106 @@ export default function MRU_ICEMS_App() {
           </>
         )}
 
-        {/* ================= ADMIN / FIELD OPS VIEW ================= */}
+        {/* ================= ADMIN / LAPANGAN VIEW ================= */}
         {role === "ops" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Offline Field Report */}
+          <div className="space-y-6">
+            {/* Form Input Belanja & Gaji Tukang */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="font-bold text-slate-900">
-                    Laporan Harian Lapangan (2 Menit)
+                    Catat Belanja Material & Gaji Tukang
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Siap digunakan di lokasi minim sinyal (Offline Queue)
+                    Otomatis memotong Sisa RAP Internal & tersimpan di HP ini.
                   </p>
                 </div>
-                <button
-                  onClick={() =>
-                    offlineMode
-                      ? handleSyncOffline()
-                      : setOfflineMode(true)
-                  }
-                  className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full font-semibold ${
-                    offlineMode
-                      ? "bg-rose-100 text-rose-700"
-                      : "bg-emerald-100 text-emerald-700"
-                  }`}
+                <div className="text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1.5 rounded-lg">
+                  Sisa RAP: {formatRp(rapRemaining)}
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleAddExpense}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+              >
+                <select
+                  value={expCategory}
+                  onChange={(e) => setExpCategory(e.target.value)}
+                  className="sm:col-span-3 rounded-lg border border-slate-300 p-2.5 text-sm bg-white"
                 >
-                  {offlineMode ? (
-                    <>
-                      <WifiOff className="w-3.5 h-3.5" /> Mode Offline (Klik Sync)
-                    </>
-                  ) : (
-                    <>
-                      <Wifi className="w-3.5 h-3.5" /> Online
-                    </>
-                  )}
-                </button>
-              </div>
-
-              <form onSubmit={handleSendReport} className="space-y-3">
-                <textarea
-                  value={reportText}
-                  onChange={(e) => setReportText(e.target.value)}
-                  placeholder="Contoh: 4 tukang aktif. Pemasangan keramik area ruang tamu selesai 18 m². Kendala: tidak ada."
-                  rows={3}
-                  className="w-full rounded-lg border border-slate-300 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  <option value="Material">Belanja Material</option>
+                  <option value="Gaji Tukang">Gaji / Kasbon Tukang</option>
+                  <option value="Operasional">Operasional / Transport</option>
+                </select>
+                <input
+                  type="text"
+                  value={expDesc}
+                  onChange={(e) => setExpDesc(e.target.value)}
+                  placeholder="Keterangan (misal: Semen 10 zak / Gaji 3 tukang)"
+                  className="sm:col-span-5 rounded-lg border border-slate-300 p-2.5 text-sm"
                 />
-                <div className="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    className="flex-1 bg-slate-900 hover:bg-slate-800 text-white py-2.5 rounded-lg text-sm font-semibold flex items-center justify-center gap-2"
-                  >
-                    <Camera className="w-4 h-4" /> Simpan & Kirim Laporan
-                  </button>
-                </div>
-              </form>
-
-              <div className="space-y-2 pt-2">
-                {offlineQueue.map((q) => (
-                  <div
-                    key={q.id}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-medium text-slate-800">{q.text}</p>
-                      <p className="text-slate-400 mt-1">{q.time} WIB</p>
-                    </div>
-                    <span
-                      className={`h-fit px-2 py-0.5 rounded-full font-semibold ${
-                        q.synced
-                          ? "bg-emerald-100 text-emerald-700"
-                          : "bg-amber-100 text-amber-700"
-                      }`}
-                    >
-                      {q.synced ? "Terkirim" : "Antre Offline"}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Budget Blocker Simulator */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div>
-                <h2 className="font-bold text-slate-900">
-                  Uji Kontrol Belanja vs RAP Internal
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Sisa RAP internal saat ini:{" "}
-                  <span className="font-bold text-slate-800">
-                    {formatRp(rapRemaining)}
-                  </span>
-                </p>
-              </div>
-
-              <form onSubmit={handleCheckBudget} className="space-y-3">
-                <div>
-                  <label className="text-xs font-medium text-slate-700">
-                    Masukkan Nominal Pengajuan Belanja (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    value={purchaseAmount}
-                    onChange={(e) => setPurchaseAmount(e.target.value)}
-                    placeholder="Contoh: 350000 atau 80000000"
-                    className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
-                </div>
+                <input
+                  type="number"
+                  value={expAmount}
+                  onChange={(e) => setExpAmount(e.target.value)}
+                  placeholder="Nominal (Rp)"
+                  className="sm:col-span-2 rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
                 <button
                   type="submit"
-                  className="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 py-2.5 rounded-lg text-sm font-bold"
+                  className="sm:col-span-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5"
                 >
-                  Cek Jalur & Validasi RAP
+                  <PlusCircle className="w-4 h-4" /> Simpan
                 </button>
               </form>
 
-              {purchaseAlert && (
-                <div
-                  className={`p-3.5 rounded-lg text-xs font-medium border ${
-                    purchaseAlert.type === "error"
-                      ? "bg-rose-50 border-rose-200 text-rose-800"
-                      : "bg-emerald-50 border-emerald-200 text-emerald-800"
-                  }`}
-                >
-                  {purchaseAlert.msg}
-                </div>
-              )}
+              {/* Riwayat Pengeluaran */}
+              <div className="border-t border-slate-100 pt-4">
+                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
+                  Riwayat Pengeluaran Tercatat ({expenses.length})
+                </h3>
+                {expenses.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic">
+                    Belum ada catatan belanja atau gaji tukang.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {expenses.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200 text-sm"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                              {item.category}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {item.date}
+                            </span>
+                          </div>
+                          <p className="font-medium text-slate-800 mt-0.5">
+                            {item.desc}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-bold text-slate-900">
+                            {formatRp(item.amount)}
+                          </span>
+                          <button
+                            onClick={() => handleDeleteExpense(item.id)}
+                            className="text-rose-500 hover:text-rose-700"
+                            title="Hapus catatan"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -505,27 +596,27 @@ export default function MRU_ICEMS_App() {
                 </h3>
                 <ul className="space-y-2.5 text-sm">
                   <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">DP Awal (40%)</span>
-                    <span className="font-semibold text-emerald-600">
-                      Lunas
-                    </span>
-                  </li>
-                  <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">Termin Kedua (40%)</span>
+                    <span className="text-slate-600">Termin I / DP (40%)</span>
                     <span className="font-semibold text-amber-600">
-                      Menunggu Progres 60%
+                      Rp 34.508.800
                     </span>
                   </li>
                   <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">Termin Terakhir (15%)</span>
+                    <span className="text-slate-600">Termin II (40%)</span>
+                    <span className="font-semibold text-slate-600">
+                      Rp 34.508.800
+                    </span>
+                  </li>
+                  <li className="flex justify-between border-b border-slate-100 pb-2">
+                    <span className="text-slate-600">Termin III (15%)</span>
                     <span className="font-semibold text-slate-400">
-                      Saat BAST
+                      Rp 12.940.800 (BAST-1)
                     </span>
                   </li>
                   <li className="flex justify-between">
-                    <span className="text-slate-600">Retensi Garansi (5%)</span>
+                    <span className="text-slate-600">Retensi (5%)</span>
                     <span className="font-semibold text-slate-400">
-                      Setelah Masa Pemeliharaan
+                      Rp 4.313.600 (14 hari)
                     </span>
                   </li>
                 </ul>
