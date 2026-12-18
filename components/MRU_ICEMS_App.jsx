@@ -155,7 +155,6 @@ export default function MRU_ICEMS_App() {
   const [savingCco, setSavingCco] = useState(false);
   const [updatingCcoId, setUpdatingCcoId] = useState(null);
 
-  // Check URL query param (?view=client)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -167,7 +166,6 @@ export default function MRU_ICEMS_App() {
     }
   }, []);
 
-  // Auth listener
   useEffect(() => {
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
@@ -270,32 +268,19 @@ export default function MRU_ICEMS_App() {
     [project.rab_contract, project.rap_internal]
   );
 
-  // Hitung apakah ada alarm pembayaran yang aktif untuk ditampilkan ke klien
+  // Prioritas pengecekan dari progres TERTINGGI ke terendah
+  // agar banner & pesan WA selalu sinkron dengan progres terbaru
   const activePaymentAlert = useMemo(() => {
     const rab = Number(project.rab_contract) || 0;
     const progress = Number(project.actual_progress) || 0;
 
-    if (project.termin_1_status === "Menunggu") {
-      return {
-        title: "Pengingat Pembayaran Termin I (DP 40%)",
-        amount: Math.round(rab * 0.4),
-        message:
-          "Mohon lakukan pembayaran DP 40% agar pekerjaan persiapan dan pengadaan material dapat segera dimulai.",
-      };
+    if (progress >= 100 && project.termin_3_status === "Lunas") {
+      return null;
     }
+
     if (
-      project.termin_2_status === "Menunggu" ||
-      (progress >= 35 && project.termin_2_status === "Belum")
-    ) {
-      return {
-        title: "Pengingat Pembayaran Termin II (40%)",
-        amount: Math.round(rab * 0.4),
-        message: `Progres lapangan telah mencapai ${progress}%. Mohon lakukan pembayaran Termin II agar ritme pengerjaan struktur, atap, plafon & granit serta kelancaran material tetap terjaga.`,
-      };
-    }
-    if (
-      project.termin_3_status === "Menunggu" ||
-      (progress >= 95 && project.termin_3_status === "Belum")
+      progress >= 95 &&
+      project.termin_3_status !== "Lunas"
     ) {
       return {
         title: "Pengingat Pembayaran Termin III (15%)",
@@ -303,10 +288,31 @@ export default function MRU_ICEMS_App() {
         message: `Progres lapangan telah mencapai ${progress}% (menjelang BAST-1). Mohon proses pembayaran Termin III agar penyelesaian akhir berjalan lancar. Sisa 5% (Retensi) tetap menjadi garansi masa pemeliharaan.`,
       };
     }
+
+    if (
+      progress >= 35 &&
+      progress < 95 &&
+      project.termin_2_status !== "Lunas"
+    ) {
+      return {
+        title: "Pengingat Pembayaran Termin II (40%)",
+        amount: Math.round(rab * 0.4),
+        message: `Progres lapangan telah mencapai ${progress}%. Mohon lakukan pembayaran Termin II agar ritme pengerjaan struktur, atap, plafon & granit serta kelancaran material tetap terjaga.`,
+      };
+    }
+
+    if (progress < 35 && project.termin_1_status === "Menunggu") {
+      return {
+        title: "Pengingat Pembayaran Termin I (DP 40%)",
+        amount: Math.round(rab * 0.4),
+        message:
+          "Mohon lakukan pembayaran DP 40% agar pekerjaan persiapan dan pengadaan material dapat segera dimulai.",
+      };
+    }
+
     return null;
   }, [project]);
 
-  // Handlers
   const handleLogin = async (e) => {
     e.preventDefault();
     setLoginError("");
@@ -531,7 +537,7 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // Simpan pengaturan + Alarm otomatis ubah status Termin di 35% & 95%
+  // OTOMATISASI PENUH saat menyimpan Realisasi Progres (%)
   const handleSaveProjectSettings = async () => {
     setSavingSettings(true);
     try {
@@ -545,22 +551,39 @@ export default function MRU_ICEMS_App() {
 
       let autoAlertMsg = "";
 
-      if (
-        newActual >= 35 &&
-        (project.termin_2_status === "Belum" || !project.termin_2_status)
-      ) {
-        updatePayload.termin_2_status = "Menunggu";
+      if (newActual >= 100) {
+        updatePayload.termin_1_status = "Lunas";
+        updatePayload.termin_2_status = "Lunas";
+        updatePayload.termin_3_status = "Lunas";
+        updatePayload.status = "Selesai — Masa Pemeliharaan (Retensi 5%)";
         autoAlertMsg =
-          "\n\n🔔 Alarm otomatis aktif: Status Termin II (40%) diubah menjadi MENUNGGU dan banner pengingat langsung tampil di Portal Klien.";
-      }
-
-      if (
-        newActual >= 95 &&
-        (project.termin_3_status === "Belum" || !project.termin_3_status)
-      ) {
-        updatePayload.termin_3_status = "Menunggu";
+          "\n\n✅ Otomatis: Progres 100% — Termin I, II, III diset LUNAS & Status Proyek menjadi Masa Pemeliharaan (Retensi 5%).";
+      } else if (newActual >= 95) {
+        updatePayload.termin_1_status = "Lunas";
+        updatePayload.termin_2_status = "Lunas";
+        if (project.termin_3_status !== "Lunas") {
+          updatePayload.termin_3_status = "Menunggu";
+        }
+        updatePayload.status = "Finishing — Menunggu Termin III (15%)";
         autoAlertMsg =
-          "\n\n🔔 Alarm otomatis aktif: Status Termin III (15%) diubah menjadi MENUNGGU dan banner pengingat langsung tampil di Portal Klien.";
+          "\n\n🔔 Otomatis: Progres ≥ 95% — Termin I & II diset LUNAS, Termin III menjadi MENUNGGU, dan Status Proyek menjadi Finishing.";
+      } else if (newActual >= 35) {
+        updatePayload.termin_1_status = "Lunas";
+        if (project.termin_2_status !== "Lunas") {
+          updatePayload.termin_2_status = "Menunggu";
+          updatePayload.status = "Berjalan — Menunggu Termin II (40%)";
+        } else {
+          updatePayload.status = "Berjalan";
+        }
+        autoAlertMsg =
+          "\n\n🔔 Otomatis: Progres ≥ 35% — Termin I diset LUNAS, Termin II menjadi MENUNGGU, dan Status Proyek otomatis diperbarui.";
+      } else if (newActual > 0) {
+        if (
+          !statusInput ||
+          statusInput.toLowerCase().includes("menunggu termin i")
+        ) {
+          updatePayload.status = "Berjalan";
+        }
       }
 
       const { error } = await supabase
@@ -578,7 +601,7 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // 1-klik buka WhatsApp untuk kirim pengingat termin + link Portal Klien
+  // 1-klik buka WhatsApp dengan isi pesan yang selalu sinkron
   const handleSendWhatsAppReminder = () => {
     const portalUrl =
       typeof window !== "undefined"
@@ -753,7 +776,6 @@ export default function MRU_ICEMS_App() {
         </header>
 
         <main className="max-w-lg mx-auto p-4 space-y-4">
-          {/* BANNER ALARM PENGINGAT PEMBAYARAN OTOMATIS */}
           {activePaymentAlert && (
             <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4 shadow-sm space-y-1.5">
               <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
@@ -769,7 +791,6 @@ export default function MRU_ICEMS_App() {
             </div>
           )}
 
-          {/* Status & Progress */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-slate-500 font-medium">
@@ -795,7 +816,6 @@ export default function MRU_ICEMS_App() {
             </div>
           </div>
 
-          {/* Termin */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <h2 className="font-bold text-slate-900 text-sm">
               Jadwal & Status Termin
@@ -856,7 +876,6 @@ export default function MRU_ICEMS_App() {
             ))}
           </div>
 
-          {/* Gallery */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -970,7 +989,6 @@ export default function MRU_ICEMS_App() {
             </p>
           )}
 
-          {/* KPI Cards */}
           <div className="space-y-3">
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -1012,7 +1030,6 @@ export default function MRU_ICEMS_App() {
             </div>
           </div>
 
-          {/* Settings */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
               <Save className="w-4 h-4 text-amber-500" /> Pengaturan RAP,
@@ -1039,9 +1056,16 @@ export default function MRU_ICEMS_App() {
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1 bg-white"
                 >
                   <option value="Berjalan">Berjalan</option>
+                  <option value="Berjalan — Menunggu Termin II (40%)">
+                    Berjalan — Menunggu Termin II (40%)
+                  </option>
                   <option value="Finishing">Finishing</option>
-                  <option value="Selesai">Selesai</option>
-                  <option value="Masa Pemeliharaan">Masa Pemeliharaan</option>
+                  <option value="Finishing — Menunggu Termin III (15%)">
+                    Finishing — Menunggu Termin III (15%)
+                  </option>
+                  <option value="Selesai — Masa Pemeliharaan (Retensi 5%)">
+                    Selesai — Masa Pemeliharaan (Retensi 5%)
+                  </option>
                 </select>
               </div>
               <div>
@@ -1069,18 +1093,17 @@ export default function MRU_ICEMS_App() {
             </div>
 
             <div className="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 rounded-xl p-2.5">
-              <strong>Alarm Otomatis Aktif:</strong> Saat Anda menyimpan
-              Realisasi Progres <strong>≥ 35%</strong>, status Termin II
-              otomatis menjadi <strong>Menunggu</strong>. Saat{" "}
-              <strong>≥ 95%</strong>, Termin III otomatis menjadi{" "}
-              <strong>Menunggu</strong> dan banner pengingat langsung muncul di
-              Portal Klien.
+              <strong>Otomatisasi Penuh Aktif:</strong> Saat Anda menyimpan
+              Realisasi Progres <strong>35%–94%</strong>, Termin I otomatis{" "}
+              <em>Lunas</em> & Termin II <em>Menunggu</em>. Saat{" "}
+              <strong>≥ 95%</strong>, Termin I & II otomatis <em>Lunas</em>,
+              Termin III <em>Menunggu</em>, dan status berubah ke{" "}
+              <em>Finishing</em>.
             </div>
 
             <div className="space-y-2 pt-1">
               <p className="text-xs text-slate-500">
-                Status Pembayaran Termin (klik untuk ubah & langsung tampil ke
-                klien):
+                Status Pembayaran Termin (klik untuk ubah manual jika perlu):
               </p>
               {[
                 {
@@ -1138,7 +1161,6 @@ export default function MRU_ICEMS_App() {
             </button>
           </div>
 
-          {/* CCO Control */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
               <FileText className="w-4 h-4 text-blue-600" /> Kontrol Pekerjaan
@@ -1197,7 +1219,6 @@ export default function MRU_ICEMS_App() {
             )}
           </div>
 
-          {/* Export CSV */}
           <button
             type="button"
             onClick={handleExportCSV}
@@ -1215,7 +1236,6 @@ export default function MRU_ICEMS_App() {
     <div className="min-h-screen bg-slate-50 pb-12">
       {renderHeader()}
       <main className="max-w-lg mx-auto p-4 space-y-4">
-        {/* Upload Progress Photo */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
           <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto Progres
@@ -1299,7 +1319,6 @@ export default function MRU_ICEMS_App() {
           </div>
         </div>
 
-        {/* Expense Form */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
           <div className="flex flex-col gap-1">
             <h2 className="font-bold text-slate-900 text-base">
@@ -1413,7 +1432,6 @@ export default function MRU_ICEMS_App() {
           </div>
         </div>
 
-        {/* CCO Form */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
           <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <Receipt className="w-4 h-4 text-blue-600" /> Catat Pekerjaan Tambah
