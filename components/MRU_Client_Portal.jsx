@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { supabase } from "../lib/supabase";
 import {
   Building2,
   Printer,
@@ -16,6 +17,8 @@ import {
   Mail,
   Phone,
 } from "lucide-react";
+
+const PROJECT_ID = "PRJ-2026-002";
 
 const MILESTONES = [
   {
@@ -64,40 +67,107 @@ export default function MRU_Client_Portal() {
 
   const [progressPhotos, setProgressPhotos] = useState([]);
   const [ccoList, setCcoList] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const loadData = () => {
+    const fetchSupabaseData = async () => {
       try {
-        const savedProject = localStorage.getItem("mru_project_v3");
-        if (savedProject) {
-          const parsed = JSON.parse(savedProject);
-          setProjectData((prev) => ({
-            ...prev,
-            name: parsed.name || prev.name,
-            location: parsed.location || prev.location,
-            code: parsed.code || prev.code,
-            durationDays: parsed.durationDays || prev.durationDays,
-            rabAccClient: parsed.rabAccClient || prev.rabAccClient,
-            progressTarget: parsed.progressTarget ?? prev.progressTarget,
-            progressActual: parsed.progressActual ?? prev.progressActual,
-            status: parsed.status || prev.status,
-            startDate: parsed.startDate || prev.startDate,
-            dpPaid: Boolean(parsed.dpPaid),
-            termin2Paid: Boolean(parsed.termin2Paid),
-            termin3Paid: Boolean(parsed.termin3Paid),
-            retensiPaid: Boolean(parsed.retensiPaid),
-          }));
+        // 1. Ambil data proyek
+        const { data: proj } = await supabase
+          .from("projects")
+          .select("*")
+          .eq("id", PROJECT_ID)
+          .single();
+
+        if (proj) {
+          setProjectData({
+            name: proj.name || "Pembangunan Kios Donat Mooi Jombang",
+            location: proj.location || "Kabupaten Jombang, Jawa Timur",
+            code: proj.code || PROJECT_ID,
+            durationDays: proj.duration_days ?? 42,
+            startDate: proj.start_date || "Menunggu SPK & DP Termin I",
+            rabAccClient: Number(proj.rab_acc_client ?? 86272000),
+            progressTarget: Number(proj.progress_target ?? 0),
+            progressActual: Number(proj.progress_actual ?? 0),
+            status:
+              proj.status ||
+              "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)",
+            dpPaid: Boolean(proj.dp_paid),
+            termin2Paid: Boolean(proj.termin2_paid),
+            termin3Paid: Boolean(proj.termin3_paid),
+            retensiPaid: Boolean(proj.retensi_paid),
+          });
         }
-        const savedPhotos = localStorage.getItem("mru_progress_photos_v3");
-        if (savedPhotos) setProgressPhotos(JSON.parse(savedPhotos));
-        const savedCco = localStorage.getItem("mru_cco_v3");
-        if (savedCco) setCcoList(JSON.parse(savedCco));
-      } catch (e) {}
+
+        // 2. Ambil foto progres
+        const { data: photos } = await supabase
+          .from("progress_photos")
+          .select("*")
+          .eq("project_id", PROJECT_ID)
+          .order("created_at", { ascending: false });
+
+        if (photos) {
+          setProgressPhotos(
+            photos.map((p) => ({
+              id: p.id,
+              date: p.date,
+              stage: p.stage,
+              caption: p.caption,
+              imageUrl: p.image_url,
+            }))
+          );
+        }
+
+        // 3. Ambil catatan CCO
+        const { data: cco } = await supabase
+          .from("cco_items")
+          .select("*")
+          .eq("project_id", PROJECT_ID)
+          .order("created_at", { ascending: false });
+
+        if (cco) {
+          setCcoList(
+            cco.map((c) => ({
+              id: c.id,
+              date: c.date,
+              desc: c.description,
+              amount: Number(c.amount ?? 0),
+              status: c.status,
+            }))
+          );
+        }
+      } catch (err) {
+        console.error("Gagal memuat data dari Supabase:", err);
+      } finally {
+        setLoading(false);
+      }
     };
 
-    loadData();
-    window.addEventListener("storage", loadData);
-    return () => window.removeEventListener("storage", loadData);
+    fetchSupabaseData();
+
+    // Langganan real-time agar otomatis update saat Admin mengubah data
+    const channel = supabase
+      .channel("mru-client-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "projects" },
+        () => fetchSupabaseData()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "progress_photos" },
+        () => fetchSupabaseData()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "cco_items" },
+        () => fetchSupabaseData()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const formatRp = (num) =>
@@ -239,7 +309,8 @@ export default function MRU_Client_Portal() {
               <span>Target: {projectData.progressTarget}%</span>
             </div>
             <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mt-4 leading-relaxed">
-              <strong>Status:</strong> {projectData.status}
+              <strong>Status:</strong>{" "}
+              {loading ? "Memuat data terbaru..." : projectData.status}
             </p>
           </div>
 
@@ -294,7 +365,9 @@ export default function MRU_Client_Portal() {
             <div className="text-center py-8 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
               <ImageIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
               <p className="text-sm text-slate-600 font-medium">
-                Belum ada foto progres harian yang diunggah.
+                {loading
+                  ? "Memuat foto progres..."
+                  : "Belum ada foto progres harian yang diunggah."}
               </p>
               <p className="text-xs text-slate-400 mt-1">
                 Pembaruan foto lapangan harian akan tampil di bagian ini.
