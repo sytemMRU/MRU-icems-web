@@ -27,36 +27,37 @@ export default function MRU_ICEMS_App() {
   const [purchaseAmount, setPurchaseAmount] = useState("");
   const [purchaseAlert, setPurchaseAlert] = useState(null);
 
-  const [approvals, setApprovals] = useState([
+    const [approvals, setApprovals] = useState([
     {
-      id: "PO-2026-0014",
-      project: "Renovasi Rumah Pak Rozak - Mojokerto",
-      item: "Besi Beton SNI 10mm & Kawat Bendrat",
-      amount: 3250000,
-      rapRemaining: 4500000,
+      id: "PO-2026-0016",
+      project: "Pembangunan Kios Donat Mooi - Jombang",
+      item: "Rolling Shutter One Sheet Perforated (14,5 m²) & Lisplank ACP + Branding",
+      amount: 20500000,
+      rapRemaining: 21000000,
       status: "pending",
     },
     {
-      id: "PO-2026-0015",
-      project: "Warkop Rindang - Jombang",
-      item: "Rangka Atap Baja Ringan Canal C75",
-      amount: 8400000,
-      rapRemaining: 7500000,
+      id: "PO-2026-0017",
+      project: "Pembangunan Kios Donat Mooi - Jombang",
+      item: "Rangka Atap Baja Ringan C75 + Genteng & Plafon Gypsum (14,5 m²)",
+      amount: 8900000,
+      rapRemaining: 8500000,
       status: "pending",
     },
   ]);
 
   const projectData = {
-    name: "Renovasi Rumah Pak Rozak",
-    location: "Kota Mojokerto, Jawa Timur",
-    code: "PRJ-2026-001",
-    rabAccClient: 145000000,
-    rapInternal: 118000000,
-    actualSpent: 62400000,
-    progressTarget: 55,
-    progressActual: 58,
-    status: "Aman / Lebih Cepat 3%",
+    name: "Pembangunan Kios Donat Mooi Jombang",
+    location: "Kabupaten Jombang, Jawa Timur",
+    code: "PRJ-2026-002",
+    rabAccClient: 86272000, // Grand Total RAB Penawaran di PDF
+    rapInternal: 69000000,  // Contoh estimasi RAP internal 80% (silakan sesuaikan angka riil Anda)
+    actualSpent: 0,         // Ubah sesuai pengeluaran aktual berjalan
+    progressTarget: 0,      // Ubah sesuai target progres minggu berjalan (%)
+    progressActual: 0,      // Ubah sesuai realisasi progres lapangan (%)
+    status: "Persiapan / Menunggu Termin I (DP 40% - Rp34.508.800)",
   };
+
 
   const formatRp = (num) =>
     new Intl.NumberFormat("id-ID", {
