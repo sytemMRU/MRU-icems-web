@@ -17,6 +17,8 @@ import {
   FileText,
   PlusCircle,
   Trash2,
+  Camera,
+  Image as ImageIcon,
 } from "lucide-react";
 
 const DIRECTOR_PIN = "020296";
@@ -49,6 +51,11 @@ export default function MRU_ICEMS_App() {
   const [expCategory, setExpCategory] = useState("Material");
   const [expAmount, setExpAmount] = useState("");
 
+  // Galeri Foto Progres Lapangan Harian - Tersimpan di Browser
+  const [progressPhotos, setProgressPhotos] = useState([]);
+  const [photoCaption, setPhotoCaption] = useState("");
+  const [photoPreview, setPhotoPreview] = useState(null);
+
   // Antrean Persetujuan PO
   const [approvals, setApprovals] = useState([
     {
@@ -74,6 +81,8 @@ export default function MRU_ICEMS_App() {
     try {
       const savedExp = localStorage.getItem("mru_expenses_v1");
       if (savedExp) setExpenses(JSON.parse(savedExp));
+      const savedPhotos = localStorage.getItem("mru_progress_photos_v1");
+      if (savedPhotos) setProgressPhotos(JSON.parse(savedPhotos));
     } catch (e) {
       // Abaikan jika localStorage tidak tersedia
     }
@@ -87,6 +96,18 @@ export default function MRU_ICEMS_App() {
       // Abaikan
     }
   }, [expenses]);
+
+  // Simpan otomatis foto progres ke HP/browser
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "mru_progress_photos_v1",
+        JSON.stringify(progressPhotos)
+      );
+    } catch (e) {
+      // Abaikan jika kuota penyimpanan penuh
+    }
+  }, [progressPhotos]);
 
   const totalSpent = expenses.reduce((sum, item) => sum + item.amount, 0);
   const rapRemaining = projectData.rapInternal - totalSpent;
@@ -164,6 +185,52 @@ export default function MRU_ICEMS_App() {
 
   const handleDeleteExpense = (id) => {
     setExpenses((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  // Konversi foto ke base64 kecil agar ringan disimpan di browser
+  const handlePhotoFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxWidth = 800;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.72);
+        setPhotoPreview(compressed);
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddPhoto = (e) => {
+    e.preventDefault();
+    if (!photoPreview || !photoCaption.trim()) return;
+    const newPhoto = {
+      id: Date.now(),
+      date: new Date().toLocaleDateString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+      caption: photoCaption.trim(),
+      imageUrl: photoPreview,
+    };
+    setProgressPhotos((prev) => [newPhoto, ...prev]);
+    setPhotoCaption("");
+    setPhotoPreview(null);
+  };
+
+  const handleDeletePhoto = (id) => {
+    setProgressPhotos((prev) => prev.filter((item) => item.id !== id));
   };
 
   const handleApproval = (id, decision) => {
@@ -254,7 +321,8 @@ export default function MRU_ICEMS_App() {
                 <Lock className="w-5 h-5" />
               </div>
               <h2 className="font-bold text-slate-900">
-                Masukkan PIN {pinModal === "director" ? "Direktur" : "Admin / Lapangan"}
+                Masukkan PIN{" "}
+                {pinModal === "director" ? "Direktur" : "Admin / Lapangan"}
               </h2>
               <p className="text-xs text-slate-500">
                 Area internal dilindungi agar data RAP tetap rahasia.
@@ -441,6 +509,104 @@ export default function MRU_ICEMS_App() {
         {/* ================= ADMIN / LAPANGAN VIEW ================= */}
         {role === "ops" && (
           <div className="space-y-6">
+            {/* Form Unggah Foto Progres Lapangan Harian */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div>
+                <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-emerald-600" />
+                  Unggah Foto Progres Lapangan (Tampil ke Klien)
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Foto dan keterangan yang diunggah di sini otomatis muncul di
+                  halaman Portal Klien.
+                </p>
+              </div>
+
+              <form onSubmit={handleAddPhoto} className="space-y-3">
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <label className="flex-1 flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl p-4 cursor-pointer hover:bg-slate-50 transition text-sm text-slate-600">
+                    <ImageIcon className="w-5 h-5 text-emerald-600" />
+                    <span>
+                      {photoPreview
+                        ? "Foto terpilih (Ketuk untuk ganti)"
+                        : "Pilih dari Galeri / Ambil Foto Kamera"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {photoPreview && (
+                  <div className="rounded-xl overflow-hidden border border-slate-200 max-h-60 flex justify-center bg-slate-100">
+                    <img
+                      src={photoPreview}
+                      alt="Pratinjau progres"
+                      className="max-h-60 object-contain"
+                    />
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={photoCaption}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                  placeholder="Keterangan progres hari ini (misal: Pemasangan rangka atap baja ringan selesai 60%)"
+                  className="w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
+
+                <button
+                  type="submit"
+                  disabled={!photoPreview || !photoCaption.trim()}
+                  className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                >
+                  <PlusCircle className="w-4 h-4" /> Posting ke Portal Klien
+                </button>
+              </form>
+
+              {progressPhotos.length > 0 && (
+                <div className="border-t border-slate-100 pt-4">
+                  <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-3">
+                    Foto Progres Terposting ({progressPhotos.length})
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {progressPhotos.map((p) => (
+                      <div
+                        key={p.id}
+                        className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50"
+                      >
+                        <img
+                          src={p.imageUrl}
+                          alt={p.caption}
+                          className="w-full h-40 object-cover"
+                        />
+                        <div className="p-3 flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] text-slate-400">
+                              {p.date}
+                            </p>
+                            <p className="text-xs font-medium text-slate-800 mt-0.5">
+                              {p.caption}
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => handleDeletePhoto(p.id)}
+                            className="text-rose-500 hover:text-rose-700 shrink-0"
+                            title="Hapus foto"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Form Input Belanja & Gaji Tukang */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -530,108 +696,4 @@ export default function MRU_ICEMS_App() {
                             className="text-rose-500 hover:text-rose-700"
                             title="Hapus catatan"
                           >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ================= CLIENT PORTAL VIEW ================= */}
-        {role === "client" && (
-          <div className="space-y-5">
-            <div className="bg-emerald-600 text-white rounded-2xl p-6 shadow-sm">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs uppercase tracking-wider bg-emerald-700 px-2.5 py-1 rounded-full font-semibold">
-                    Portal Klien Resmi — Transparan & Aman
-                  </span>
-                  <h2 className="text-2xl font-bold mt-2">
-                    {projectData.name}
-                  </h2>
-                  <p className="text-sm text-emerald-100">
-                    {projectData.location} • Kode Proyek: {projectData.code}
-                  </p>
-                </div>
-                <div className="bg-white/15 backdrop-blur rounded-xl p-4 text-left sm:text-right">
-                  <p className="text-xs text-emerald-100">
-                    Nilai RAB Kontrak (Sudah Di-ACC)
-                  </p>
-                  <p className="text-2xl font-bold">
-                    {formatRp(projectData.rabAccClient)}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                <h3 className="font-bold text-slate-900 mb-3">
-                  Progres Pekerjaan Saat Ini
-                </h3>
-                <div className="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-3.5 rounded-full"
-                    style={{ width: `${projectData.progressActual}%` }}
-                  />
-                </div>
-                <div className="flex justify-between text-xs text-slate-600 mt-2">
-                  <span>Realisasi: {projectData.progressActual}%</span>
-                  <span>Target: {projectData.progressTarget}%</span>
-                </div>
-                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mt-4">
-                  Status: {projectData.status}. Seluruh pekerjaan sesuai
-                  spesifikasi RAB Kontrak yang telah disetujui bersama.
-                </p>
-              </div>
-
-              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-                <h3 className="font-bold text-slate-900 mb-3">
-                  Skema Pembayaran Termin
-                </h3>
-                <ul className="space-y-2.5 text-sm">
-                  <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">Termin I / DP (40%)</span>
-                    <span className="font-semibold text-amber-600">
-                      Rp 34.508.800
-                    </span>
-                  </li>
-                  <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">Termin II (40%)</span>
-                    <span className="font-semibold text-slate-600">
-                      Rp 34.508.800
-                    </span>
-                  </li>
-                  <li className="flex justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-600">Termin III (15%)</span>
-                    <span className="font-semibold text-slate-400">
-                      Rp 12.940.800 (BAST-1)
-                    </span>
-                  </li>
-                  <li className="flex justify-between">
-                    <span className="text-slate-600">Retensi (5%)</span>
-                    <span className="font-semibold text-slate-400">
-                      Rp 4.313.600 (14 hari)
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="bg-slate-100 border border-slate-200 rounded-xl p-4 text-xs text-slate-500 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-slate-400 shrink-0" />
-              Portal Klien hanya menampilkan RAB Kontrak yang telah Anda ACC,
-              progres terverifikasi, dan status termin. Data internal operasional
-              perusahaan (RAP/belanja supplier) tidak pernah ditampilkan di sini.
-            </div>
-          </div>
-        )}
-      </main>
-    </div>
-  );
-}
+                            <Trash2
