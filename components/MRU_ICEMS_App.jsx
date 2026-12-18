@@ -2,88 +2,146 @@
 
 import React, { useState, useEffect } from "react";
 import {
+  ShieldCheck,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Lock,
+  Unlock,
+  TrendingUp,
+  Wallet,
   Building2,
-  Printer,
-  MessageCircle,
+  FileText,
+  PlusCircle,
+  Trash2,
   Camera,
   Image as ImageIcon,
-  Calendar,
+  Receipt,
+  Save,
+  Download,
   FileCheck2,
-  ShieldCheck,
 } from "lucide-react";
 
-const DIVISIONS = [
-  { id: "I", name: "Pekerjaan Persiapan", budget: 3550000, weight: "4,11%" },
-  {
-    id: "II",
-    name: "Pondasi & Struktur Beton Bertulang",
-    budget: 12360000,
-    weight: "14,33%",
-  },
-  {
-    id: "III",
-    name: "Dinding Bata Ringan (Hebel) & Meja Counter",
-    budget: 11567000,
-    weight: "13,41%",
-  },
-  { id: "IV", name: "Pekerjaan Atap & Plafon", budget: 10217500, weight: "11,84%" },
-  {
-    id: "V",
-    name: "Lantai, Pintu & Pengecatan",
-    budget: 10234000,
-    weight: "11,86%",
-  },
-  { id: "VI", name: "Fasad & Keamanan", budget: 25150000, weight: "29,15%" },
-  {
-    id: "VII",
-    name: "Interior Furniture, Kelistrikan & Ventilasi (MEP)",
-    budget: 13193500,
-    weight: "15,29%",
-  },
-];
+const DIRECTOR_PIN = "020296";
+const OPS_PIN = "020295";
 
-export default function MRU_Client_Portal() {
+export default function MRU_ICEMS_App() {
+  const [role, setRole] = useState("locked"); // locked | director | ops
+  const [pinTarget, setPinTarget] = useState("director");
+  const [pinInput, setPinInput] = useState("");
+  const [pinError, setPinError] = useState("");
+
   const [projectData, setProjectData] = useState({
     name: "Pembangunan Kios Donat Mooi Jombang",
     location: "Kabupaten Jombang, Jawa Timur",
     code: "PRJ-2026-002",
-    durationDays: 42,
     startDate: "Menunggu SPK & DP Termin I",
     rabAccClient: 86272000,
+    rapInternal: 69000000,
     progressTarget: 0,
     progressActual: 0,
     status: "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)",
     dpPaid: false,
   });
 
+  const [editRap, setEditRap] = useState(69000000);
+  const [editTarget, setEditTarget] = useState(0);
+  const [editActual, setEditActual] = useState(0);
+  const [editStartDate, setEditStartDate] = useState(
+    "Menunggu SPK & DP Termin I"
+  );
+  const [editStatus, setEditStatus] = useState(
+    "Persiapan / Menunggu Termin I (DP 40% - Rp 34.508.800)"
+  );
+  const [saveNotice, setSaveNotice] = useState("");
+
+  const [expenses, setExpenses] = useState([]);
+  const [expCategory, setExpCategory] = useState("Material");
+  const [expVendor, setExpVendor] = useState("");
+  const [expDesc, setExpDesc] = useState("");
+  const [expAmount, setExpAmount] = useState("");
+  const [expReceipt, setExpReceipt] = useState(null);
+  const [viewReceiptModal, setViewReceiptModal] = useState(null);
+
   const [progressPhotos, setProgressPhotos] = useState([]);
+  const [photoDivision, setPhotoDivision] = useState("I");
+  const [photoCaption, setPhotoCaption] = useState("");
+  const [photoPreview, setPhotoPreview] = useState(null);
+
   const [ccoList, setCcoList] = useState([]);
+  const [ccoDesc, setCcoDesc] = useState("");
+  const [ccoAmount, setCcoAmount] = useState("");
+
+  const [approvals, setApprovals] = useState([
+    {
+      id: "PO-2026-0016",
+      project: "Pembangunan Kios Donat Mooi - Jombang",
+      item: "Rolling Shutter One Sheet Perforated (14,5 m²) & Lisplank ACP + Branding",
+      amount: 20500000,
+      rapRemaining: 21000000,
+      status: "pending",
+    },
+    {
+      id: "PO-2026-0017",
+      project: "Pembangunan Kios Donat Mooi - Jombang",
+      item: "Rangka Atap Baja Ringan C75 + Genteng & Plafon Gypsum (14,5 m²)",
+      amount: 8900000,
+      rapRemaining: 8500000,
+      status: "pending",
+    },
+  ]);
 
   useEffect(() => {
     try {
       const savedProject = localStorage.getItem("mru_project_v3");
       if (savedProject) {
-        const parsed = JSON.parse(savedProject);
-        // Hanya ambil field publik klien (tanpa RAP)
-        setProjectData((prev) => ({
-          ...prev,
-          name: parsed.name || prev.name,
-          location: parsed.location || prev.location,
-          code: parsed.code || prev.code,
-          rabAccClient: parsed.rabAccClient || prev.rabAccClient,
-          progressTarget: parsed.progressTarget ?? prev.progressTarget,
-          progressActual: parsed.progressActual ?? prev.progressActual,
-          status: parsed.status || prev.status,
-          dpPaid: Boolean(parsed.dpPaid),
-          startDate: parsed.startDate || prev.startDate,
-        }));
+        const p = JSON.parse(savedProject);
+        setProjectData(p);
+        setEditRap(p.rapInternal);
+        setEditTarget(p.progressTarget);
+        setEditActual(p.progressActual);
+        setEditStartDate(p.startDate || "Menunggu SPK & DP Termin I");
+        setEditStatus(p.status);
       }
+      const savedExp = localStorage.getItem("mru_expenses_v3");
+      if (savedExp) setExpenses(JSON.parse(savedExp));
       const savedPhotos = localStorage.getItem("mru_progress_photos_v3");
       if (savedPhotos) setProgressPhotos(JSON.parse(savedPhotos));
       const savedCco = localStorage.getItem("mru_cco_v3");
       if (savedCco) setCcoList(JSON.parse(savedCco));
     } catch (e) {}
   }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mru_project_v3", JSON.stringify(projectData));
+    } catch (e) {}
+  }, [projectData]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mru_expenses_v3", JSON.stringify(expenses));
+    } catch (e) {}
+  }, [expenses]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "mru_progress_photos_v3",
+        JSON.stringify(progressPhotos)
+      );
+    } catch (e) {}
+  }, [progressPhotos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mru_cco_v3", JSON.stringify(ccoList));
+    } catch (e) {}
+  }, [ccoList]);
+
+  const totalSpent = expenses.reduce((sum, item) => sum + item.amount, 0);
+  const rapRemaining = projectData.rapInternal - totalSpent;
+  const estMargin = projectData.rabAccClient - projectData.rapInternal;
 
   const formatRp = (num) =>
     new Intl.NumberFormat("id-ID", {
@@ -92,258 +150,705 @@ export default function MRU_Client_Portal() {
       maximumFractionDigits: 0,
     }).format(num || 0);
 
+  const compressImage = (file, callback) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const maxWidth = 800;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        callback(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    if (pinTarget === "director" && pinInput === DIRECTOR_PIN) {
+      setRole("director");
+      setPinError("");
+      setPinInput("");
+    } else if (
+      pinTarget === "ops" &&
+      (pinInput === OPS_PIN || pinInput === DIRECTOR_PIN)
+    ) {
+      setRole("ops");
+      setPinError("");
+      setPinInput("");
+    } else {
+      setPinError("PIN salah. Periksa kembali.");
+    }
+  };
+
+  const handleSaveProject = (e) => {
+    e.preventDefault();
+    setProjectData((prev) => ({
+      ...prev,
+      rapInternal: Number(editRap) || prev.rapInternal,
+      progressTarget: Math.min(100, Math.max(0, Number(editTarget) || 0)),
+      progressActual: Math.min(100, Math.max(0, Number(editActual) || 0)),
+      startDate: editStartDate.trim() || prev.startDate,
+      status: editStatus.trim() || prev.status,
+    }));
+    setSaveNotice("Data tersimpan & disinkronkan ke tampilan klien.");
+    setTimeout(() => setSaveNotice(""), 3000);
+  };
+
+  const handleAddExpense = (e) => {
+    e.preventDefault();
+    const val = Number(expAmount);
+    if (!expDesc.trim() || !val || val <= 0) return;
+    setExpenses((prev) => [
+      {
+        id: Date.now(),
+        date: new Date().toLocaleDateString("id-ID"),
+        category: expCategory,
+        vendor: expVendor.trim() || "-",
+        desc: expDesc.trim(),
+        amount: val,
+        receiptUrl: expReceipt,
+      },
+      ...prev,
+    ]);
+    setExpVendor("");
+    setExpDesc("");
+    setExpAmount("");
+    setExpReceipt(null);
+  };
+
+  const handleExportCSV = () => {
+    const header = "Tanggal,Kategori,Toko/Penerima,Rincian,Nominal (Rp)\n";
+    const rows = expenses
+      .map(
+        (e) =>
+          `"${e.date}","${e.category}","${e.vendor.replace(/"/g, '""')}","${e.desc.replace(/"/g, '""')}",${e.amount}`
+      )
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Rekap_Pengeluaran_MRU_${projectData.code}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAddPhoto = (e) => {
+    e.preventDefault();
+    if (!photoPreview || !photoCaption.trim()) return;
+    setProgressPhotos((prev) => [
+      {
+        id: Date.now(),
+        date: new Date().toLocaleDateString("id-ID", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+          year: "numeric",
+        }),
+        division: photoDivision,
+        caption: photoCaption.trim(),
+        imageUrl: photoPreview,
+      },
+      ...prev,
+    ]);
+    setPhotoCaption("");
+    setPhotoPreview(null);
+  };
+
+  const handleAddCco = (e) => {
+    e.preventDefault();
+    if (!ccoDesc.trim()) return;
+    setCcoList((prev) => [
+      {
+        id: Date.now(),
+        date: new Date().toLocaleDateString("id-ID"),
+        desc: ccoDesc.trim(),
+        amount: Number(ccoAmount) || 0,
+        status: "Menunggu ACC Klien",
+      },
+      ...prev,
+    ]);
+    setCcoDesc("");
+    setCcoAmount("");
+  };
+
+  if (role === "locked") {
+    return (
+      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4">
+        <div className="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-6 space-y-5 shadow-xl">
+          <div className="text-center space-y-1">
+            <div className="mx-auto w-12 h-12 bg-amber-500/20 text-amber-400 rounded-xl flex items-center justify-center">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="font-bold text-lg">Akses Internal MRU ICEMS</h1>
+            <p className="text-xs text-slate-400">
+              Khusus Direktur & Admin / Lapangan CV Millati Rekayasa Utama
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 bg-slate-900 p-1 rounded-lg text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setPinTarget("director");
+                setPinError("");
+              }}
+              className={`py-2 rounded-md ${
+                pinTarget === "director"
+                  ? "bg-amber-500 text-slate-950"
+                  : "text-slate-400"
+              }`}
+            >
+              Direktur
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPinTarget("ops");
+                setPinError("");
+              }}
+              className={`py-2 rounded-md ${
+                pinTarget === "ops"
+                  ? "bg-amber-500 text-slate-950"
+                  : "text-slate-400"
+              }`}
+            >
+              Admin / Lapangan
+            </button>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder={`Masukkan PIN ${
+                pinTarget === "director" ? "Direktur" : "Admin"
+              }`}
+              className="w-full text-center tracking-widest text-lg bg-slate-900 border border-slate-600 rounded-lg py-2.5 text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              autoFocus
+            />
+            {pinError && (
+              <p className="text-xs text-rose-400 text-center font-medium">
+                {pinError}
+              </p>
+            )}
+            <button
+              type="submit"
+              className="w-full py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold"
+            >
+              Masuk Panel Internal
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-14">
-      {/* Header Resmi Klien - Tanpa Tombol Admin/Direktur */}
-      <header className="bg-slate-900 text-white shadow-sm print:bg-white print:text-slate-900 print:border-b print:border-slate-300">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="bg-emerald-500 text-white p-2 rounded-xl print:bg-slate-900">
+      <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+        <div className="max-w-6xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="bg-amber-500 text-slate-950 p-2 rounded-lg">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
               <h1 className="font-bold text-base leading-tight">
-                CV MILLATI REKAYASA UTAMA
+                MRU ICEMS — Panel Internal
               </h1>
-              <p className="text-[11px] text-slate-300 print:text-slate-600">
-                Portal Pemantauan Proyek Klien • Mojokerto, Jawa Timur
+              <p className="text-[11px] text-slate-300">
+                CV Millati Rekayasa Utama • {role === "director" ? "Direktur" : "Admin / Lapangan"}
               </p>
             </div>
           </div>
-          <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full print:hidden">
-            <ShieldCheck className="w-3.5 h-3.5" /> Akses Klien Resmi
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            {role === "director" && (
+              <button
+                onClick={() => setRole("ops")}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200"
+              >
+                Buka Tab Admin
+              </button>
+            )}
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+            >
+              Lihat Link Klien ↗
+            </a>
+            <button
+              onClick={() => setRole("locked")}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white flex items-center gap-1"
+            >
+              <Lock className="w-3.5 h-3.5" /> Keluar
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 mt-6 space-y-5">
-        {/* Hero Kartu Proyek */}
-        <div className="bg-emerald-600 text-white rounded-2xl p-6 shadow-sm print:bg-white print:text-slate-900 print:border print:border-slate-300">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[11px] uppercase tracking-wider bg-emerald-700/80 px-2.5 py-1 rounded-full font-semibold print:bg-slate-100 print:text-slate-800">
-                Kode: {projectData.code}
-              </span>
-              <h2 className="text-2xl font-bold pt-1">{projectData.name}</h2>
-              <p className="text-sm text-emerald-100 print:text-slate-600">
-                {projectData.location}
-              </p>
-              <p className="text-xs text-emerald-100 flex items-center gap-1.5 pt-1 print:text-slate-600">
-                <Calendar className="w-3.5 h-3.5" /> Durasi Kontrak:{" "}
-                {projectData.durationDays} Hari Kalender • Mulai:{" "}
-                {projectData.startDate}
-              </p>
-            </div>
-            <div className="bg-white/15 backdrop-blur rounded-xl p-4 text-left sm:text-right print:bg-slate-50 print:border print:border-slate-200">
-              <p className="text-xs text-emerald-100 print:text-slate-600">
-                Nilai RAB Kontrak (Sudah Di-ACC)
-              </p>
-              <p className="text-2xl font-bold">
-                {formatRp(projectData.rabAccClient)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-wrap gap-2 print:hidden">
-            <button
-              onClick={() => window.print()}
-              className="bg-white text-emerald-700 hover:bg-emerald-50 px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5"
-            >
-              <Printer className="w-3.5 h-3.5" /> Cetak / Simpan Laporan PDF
-            </button>
-            <a
-              href="https://wa.me/6281554974033?text=Halo%20CV%20Millati%20Rekayasa%20Utama%2C%20saya%20ingin%20berdiskusi%20terkait%20progres%20proyek%20Kios%20Donat%20Mooi%20Jombang."
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-emerald-800 hover:bg-emerald-900 text-white px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5"
-            >
-              <MessageCircle className="w-3.5 h-3.5" /> Hubungi Direktur via WA
-            </a>
-          </div>
-        </div>
-
-        {/* Progres & Termin */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-            <h3 className="font-bold text-slate-900 mb-3">
-              Progres Pekerjaan Saat Ini
-            </h3>
-            <div className="w-full bg-slate-100 rounded-full h-3.5 overflow-hidden">
-              <div
-                className="bg-emerald-500 h-3.5 rounded-full transition-all duration-500"
-                style={{ width: `${projectData.progressActual}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-xs text-slate-600 mt-2">
-              <span>Realisasi: {projectData.progressActual}%</span>
-              <span>Target: {projectData.progressTarget}%</span>
-            </div>
-            <p className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3 mt-4 leading-relaxed">
-              <strong>Status:</strong> {projectData.status}
-            </p>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
-            <h3 className="font-bold text-slate-900 mb-3">
-              Skema Pembayaran Termin
-            </h3>
-            <ul className="space-y-2.5 text-sm">
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin I / DP (40%)</span>
-                <span
-                  className={`font-semibold text-right ${
-                    projectData.dpPaid ? "text-emerald-600" : "text-amber-600"
-                  }`}
-                >
-                  Rp 34.508.800 ({projectData.dpPaid ? "Lunas" : "Menunggu"})
-                </span>
-              </li>
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin II (40%)</span>
-                <span className="font-semibold text-slate-700 text-right">
-                  Rp 34.508.800
-                </span>
-              </li>
-              <li className="flex justify-between gap-2 border-b border-slate-100 pb-2">
-                <span className="text-slate-600">Termin III (15%)</span>
-                <span className="font-semibold text-slate-500 text-right">
-                  Rp 12.940.800 (BAST-1)
-                </span>
-              </li>
-              <li className="flex justify-between gap-2">
-                <span className="text-slate-600">Retensi (5%)</span>
-                <span className="font-semibold text-slate-500 text-right">
-                  Rp 4.313.600 (14 hari)
-                </span>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-        {/* Galeri Foto Progres Harian */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
-              <Camera className="w-5 h-5 text-emerald-600" />
-              Dokumentasi Progres Lapangan Harian
-            </h3>
-            <span className="text-xs text-slate-500">
-              {progressPhotos.length} foto
-            </span>
-          </div>
-
-          {progressPhotos.length === 0 ? (
-            <div className="text-center py-8 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-              <ImageIcon className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm text-slate-600 font-medium">
-                Belum ada foto progres harian yang diunggah.
-              </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Pembaruan foto lapangan harian akan tampil di bagian ini.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {progressPhotos.map((p) => (
-                <div
-                  key={p.id}
-                  className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shadow-sm"
-                >
-                  <img
-                    src={p.imageUrl}
-                    alt={p.caption}
-                    className="w-full h-48 object-cover"
-                  />
-                  <div className="p-3.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-emerald-600">
-                        {p.date}
-                      </span>
-                      {p.division && (
-                        <span className="text-[10px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-semibold">
-                          Div. {p.division}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-slate-800">{p.caption}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Lingkup Pekerjaan per Divisi (Versi Mobile-Friendly Kartu Rapi) */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-          <h3 className="font-bold text-slate-900">
-            Lingkup Pekerjaan per Divisi (Sesuai RAB)
-          </h3>
-          <div className="divide-y divide-slate-100">
-            {DIVISIONS.map((div) => (
-              <div
-                key={div.id}
-                className="py-3 flex items-start justify-between gap-3"
+      {viewReceiptModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => setViewReceiptModal(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-sm">Bukti Nota Digital</h3>
+              <button
+                onClick={() => setViewReceiptModal(null)}
+                className="text-xs font-bold text-slate-500"
               >
-                <div>
-                  <p className="text-xs font-bold text-emerald-700">
-                    Divisi {div.id} • Bobot {div.weight}
-                  </p>
-                  <p className="text-sm text-slate-800 font-medium">
-                    {div.name}
-                  </p>
-                </div>
-                <p className="text-sm font-bold text-slate-900 whitespace-nowrap">
-                  {formatRp(div.budget)}
+                Tutup ✕
+              </button>
+            </div>
+            <img
+              src={viewReceiptModal}
+              alt="Nota"
+              className="w-full max-h-96 object-contain rounded-xl bg-slate-100"
+            />
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-6xl mx-auto px-4 mt-6 space-y-6">
+        {role === "director" && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-emerald-600" /> RAB
+                  Kontrak
+                </p>
+                <p className="text-xl font-bold mt-1">
+                  {formatRp(projectData.rabAccClient)}
                 </p>
               </div>
-            ))}
-          </div>
-        </div>
+              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 text-rose-600" /> RAP Internal
+                </p>
+                <p className="text-xl font-bold mt-1">
+                  {formatRp(projectData.rapInternal)}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Sisa RAP: {formatRp(rapRemaining)}
+                </p>
+              </div>
+              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                  <Wallet className="w-3.5 h-3.5 text-blue-600" /> Belanja & Gaji
+                </p>
+                <p className="text-xl font-bold mt-1">{formatRp(totalSpent)}</p>
+                <p className="text-[11px] text-blue-600 mt-1">
+                  Margin kotor rencana: {formatRp(estMargin)}
+                </p>
+              </div>
+              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
+                <p className="text-xs text-slate-500 font-medium flex items-center gap-1">
+                  <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> Progres
+                </p>
+                <p className="text-xl font-bold text-emerald-600 mt-1">
+                  {projectData.progressActual}% / {projectData.progressTarget}%
+                </p>
+              </div>
+            </div>
 
-        {/* Pekerjaan Tambah-Kurang / CCO */}
-        {ccoList.length > 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-3">
-            <h3 className="font-bold text-slate-900 flex items-center gap-2">
-              <FileCheck2 className="w-5 h-5 text-blue-600" />
-              Catatan Pekerjaan Tambah / Kurang (CCO)
-            </h3>
-            <div className="space-y-2">
-              {ccoList.map((c) => (
-                <div
-                  key={c.id}
-                  className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-start justify-between gap-3 text-sm"
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                  <Save className="w-4 h-4 text-amber-600" /> Pengaturan RAP &
+                  Progres
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleExportCSV}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5"
                 >
-                  <div>
-                    <p className="font-medium text-slate-800">{c.desc}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Status: {c.status} • {c.date}
-                    </p>
-                  </div>
-                  <span className="font-bold text-slate-900 whitespace-nowrap">
-                    {formatRp(c.amount)}
-                  </span>
+                  <Download className="w-3.5 h-3.5" /> Export Rekap CSV/Excel
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleSaveProject}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+              >
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    RAP Internal Riil (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    value={editRap}
+                    onChange={(e) => setEditRap(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
+                  />
                 </div>
-              ))}
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Target Progres (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={editTarget}
+                    onChange={(e) => setEditTarget(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Realisasi Progres (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={editActual}
+                    onChange={(e) => setEditActual(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">
+                    Tanggal Mulai Proyek
+                  </label>
+                  <input
+                    type="text"
+                    value={editStartDate}
+                    onChange={(e) => setEditStartDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Status Proyek (Tampil ke Klien)
+                  </label>
+                  <input
+                    type="text"
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold"
+                  >
+                    Simpan Pengaturan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProjectData((prev) => ({
+                        ...prev,
+                        dpPaid: !prev.dpPaid,
+                      }))
+                    }
+                    className="px-4 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold"
+                  >
+                    DP Termin I: {projectData.dpPaid ? "LUNAS" : "Menunggu"} (Klik
+                    Ubah)
+                  </button>
+                  {saveNotice && (
+                    <span className="text-xs font-semibold text-emerald-600">
+                      {saveNotice}
+                    </span>
+                  )}
+                </div>
+              </form>
+            </div>
+
+            {/* Antrean PO */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="font-bold text-slate-900">
+                  Antrean Persetujuan PO (1-Klik)
+                </h2>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {approvals.map((item) => {
+                  const over = item.amount > item.rapRemaining;
+                  return (
+                    <div
+                      key={item.id}
+                      className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono bg-slate-100 px-2 py-0.5 rounded">
+                            {item.id}
+                          </span>
+                          {over && (
+                            <span className="text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full flex items-center gap-1 font-medium">
+                              <AlertTriangle className="w-3 h-3" /> Melebihi RAP
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-semibold text-sm">{item.item}</h3>
+                        <p className="text-xs text-slate-500">
+                          Nilai PO: {formatRp(item.amount)} • Sisa RAP:{" "}
+                          {formatRp(item.rapRemaining)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {item.status === "pending" ? (
+                          <>
+                            <button
+                              onClick={() =>
+                                setApprovals((prev) =>
+                                  prev.map((a) =>
+                                    a.id === item.id
+                                      ? { ...a, status: "approved" }
+                                      : a
+                                  )
+                                )
+                              }
+                              className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Setuju
+                            </button>
+                            <button
+                              onClick={() =>
+                                setApprovals((prev) =>
+                                  prev.map((a) =>
+                                    a.id === item.id
+                                      ? { ...a, status: "rejected" }
+                                      : a
+                                  )
+                                )
+                              }
+                              className="px-3.5 py-2 rounded-lg bg-rose-600 text-white text-xs font-semibold flex items-center gap-1"
+                            >
+                              <XCircle className="w-3.5 h-3.5" /> Tolak
+                            </button>
+                          </>
+                        ) : (
+                          <span
+                            className={`text-xs font-bold px-3 py-1.5 rounded-full ${
+                              item.status === "approved"
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-rose-100 text-rose-700"
+                            }`}
+                          >
+                            {item.status === "approved" ? "DISETUJUI" : "DITOLAK"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        {role === "ops" && (
+          <div className="space-y-6">
+            {/* Unggah Foto Progres per Divisi */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto
+                Progres Lapangan (Tampil ke Klien)
+              </h2>
+              <form onSubmit={handleAddPhoto} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <select
+                    value={photoDivision}
+                    onChange={(e) => setPhotoDivision(e.target.value)}
+                    className="rounded-lg border border-slate-300 p-2.5 text-sm bg-white"
+                  >
+                    <option value="I">Divisi I - Persiapan</option>
+                    <option value="II">Divisi II - Pondasi & Beton</option>
+                    <option value="III">Divisi III - Hebel & Counter</option>
+                    <option value="IV">Divisi IV - Atap & Plafon</option>
+                    <option value="V">Divisi V - Lantai & Cat</option>
+                    <option value="VI">Divisi VI - Fasad & Keamanan</option>
+                    <option value="VII">Divisi VII - Interior & MEP</option>
+                  </select>
+                  <label className="sm:col-span-2 flex items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl p-2.5 cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                    <ImageIcon className="w-4 h-4 text-emerald-600" />
+                    <span>
+                      {photoPreview ? "Foto terpilih" : "Pilih / Ambil Foto"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) =>
+                        compressImage(e.target.files?.[0], setPhotoPreview)
+                      }
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <input
+                  type="text"
+                  value={photoCaption}
+                  onChange={(e) => setPhotoCaption(e.target.value)}
+                  placeholder="Keterangan progres hari ini"
+                  className="w-full rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={!photoPreview || !photoCaption.trim()}
+                  className="px-5 py-2.5 rounded-lg bg-emerald-600 disabled:bg-slate-300 text-white text-sm font-semibold flex items-center gap-2"
+                >
+                  <PlusCircle className="w-4 h-4" /> Posting Foto
+                </button>
+              </form>
+            </div>
+
+            {/* Catat Belanja & Nota */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div className="flex flex-wrap justify-between gap-2">
+                <h2 className="font-bold text-slate-900">
+                  Catat Belanja Material & Gaji Tukang
+                </h2>
+                <span className="text-xs font-semibold bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1 rounded-lg">
+                  Sisa RAP: {formatRp(rapRemaining)}
+                </span>
+              </div>
+              <form onSubmit={handleAddExpense} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <select
+                    value={expCategory}
+                    onChange={(e) => setExpCategory(e.target.value)}
+                    className="rounded-lg border border-slate-300 p-2.5 text-sm bg-white"
+                  >
+                    <option value="Material">Belanja Material</option>
+                    <option value="Gaji Tukang">Gaji / Kasbon Tukang</option>
+                    <option value="Operasional">Operasional / Transport</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={expVendor}
+                    onChange={(e) => setExpVendor(e.target.value)}
+                    placeholder="Nama Toko / Tukang"
+                    className="rounded-lg border border-slate-300 p-2.5 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={expDesc}
+                    onChange={(e) => setExpDesc(e.target.value)}
+                    placeholder="Rincian"
+                    className="rounded-lg border border-slate-300 p-2.5 text-sm"
+                  />
+                  <input
+                    type="number"
+                    value={expAmount}
+                    onChange={(e) => setExpAmount(e.target.value)}
+                    placeholder="Nominal (Rp)"
+                    className="rounded-lg border border-slate-300 p-2.5 text-sm"
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <label className="flex-1 flex items-center justify-center gap-2 border border-dashed border-slate-300 rounded-lg px-4 py-2 cursor-pointer text-xs text-slate-600">
+                    <Receipt className="w-4 h-4 text-amber-600" />
+                    <span>
+                      {expReceipt ? "Nota terlampir" : "Lampirkan Foto Nota"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) =>
+                        compressImage(e.target.files?.[0], setExpReceipt)
+                      }
+                      className="hidden"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    className="sm:w-44 bg-slate-900 text-white rounded-lg py-2.5 text-sm font-semibold"
+                  >
+                    Simpan Catatan
+                  </button>
+                </div>
+              </form>
+              <div className="space-y-2 pt-2">
+                {expenses.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-sm"
+                  >
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        {item.category} • {item.date} • {item.vendor}
+                      </p>
+                      <p className="font-medium">{item.desc}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      {item.receiptUrl && (
+                        <button
+                          onClick={() => setViewReceiptModal(item.receiptUrl)}
+                          className="text-xs text-blue-600 font-semibold"
+                        >
+                          Nota
+                        </button>
+                      )}
+                      <span className="font-bold">{formatRp(item.amount)}</span>
+                      <button
+                        onClick={() =>
+                          setExpenses((prev) =>
+                            prev.filter((e) => e.id !== item.id)
+                          )
+                        }
+                        className="text-rose-500"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Catat Pekerjaan Tambah-Kurang (CCO) */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                <FileCheck2 className="w-5 h-5 text-blue-600" /> Catat
+                Pekerjaan Tambah / Kurang (CCO)
+              </h2>
+              <form
+                onSubmit={handleAddCco}
+                className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+              >
+                <input
+                  type="text"
+                  value={ccoDesc}
+                  onChange={(e) => setCcoDesc(e.target.value)}
+                  placeholder="Contoh: Tambah 2 titik stopkontak kasir"
+                  className="sm:col-span-6 rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
+                <input
+                  type="number"
+                  value={ccoAmount}
+                  onChange={(e) => setCcoAmount(e.target.value)}
+                  placeholder="Estimasi Biaya (Rp)"
+                  className="sm:col-span-3 rounded-lg border border-slate-300 p-2.5 text-sm"
+                />
+                <button
+                  type="submit"
+                  className="sm:col-span-3 bg-blue-600 text-white rounded-lg py-2.5 text-sm font-semibold"
+                >
+                  Tambah CCO
+                </button>
+              </form>
             </div>
           </div>
         )}
-
-        {/* Footer Kop & Tanda Tangan untuk Cetak PDF */}
-        <div className="hidden print:grid grid-cols-2 gap-8 pt-8 text-xs text-center text-slate-700">
-          <div>
-            <p>Menyetujui,</p>
-            <p className="font-bold mt-1">Pemberi Tugas / Owner</p>
-            <div className="h-16" />
-            <p>( ........................................ )</p>
-          </div>
-          <div>
-            <p>Mojokerto, {new Date().toLocaleDateString("id-ID")}</p>
-            <p className="font-bold mt-1">CV Millati Rekayasa Utama</p>
-            <div className="h-16" />
-            <p className="font-bold">Muhammad Wildan Mukhollad</p>
-            <p>Direktur</p>
-          </div>
-        </div>
       </main>
     </div>
   );
