@@ -11,6 +11,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  FolderPlus,
   Lock,
   LogOut,
   MessageCircle,
@@ -22,6 +23,7 @@ import {
   TrendingUp,
   Upload,
   Wallet,
+  X,
 } from "lucide-react";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -32,7 +34,7 @@ const supabaseAnonKey =
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
-const PROJECT_ID = "PRJ-2026-002";
+const DEFAULT_PROJECT_ID = "PRJ-2026-002";
 const DIRECTOR_EMAIL = "millatirekayasautama@gmail.com";
 const ADMIN_EMAIL = "adminmillatirekayasautama@gmail.com";
 
@@ -64,6 +66,17 @@ const formatLongDate = () =>
     month: "long",
     year: "numeric",
   });
+
+const generateNextProjectId = (list) => {
+  const year = new Date().getFullYear();
+  const maxNum = list.reduce((max, item) => {
+    const match = String(item.id || "").match(/PRJ-\d{4}-(\d+)/);
+    if (!match) return max;
+    const n = parseInt(match[1], 10);
+    return Number.isFinite(n) && n > max ? n : max;
+  }, 0);
+  return `PRJ-${year}-${String(maxNum + 1).padStart(3, "0")}`;
+};
 
 async function compressImage(file, maxWidth = 1200, quality = 0.72) {
   return new Promise((resolve, reject) => {
@@ -111,9 +124,22 @@ export default function MRU_ICEMS_App() {
   // Navigation: "client" | "director" | "admin" | "login"
   const [viewMode, setViewMode] = useState("client");
 
-  // Data from Supabase
+  // Multi-project state
+  const [projectsList, setProjectsList] = useState([]);
+  const [selectedProjectId, setSelectedProjectId] =
+    useState(DEFAULT_PROJECT_ID);
+
+  // Modal Tambah Proyek Baru
+  const [showNewProjectModal, setShowNewProjectModal] = useState(false);
+  const [newProjId, setNewProjId] = useState("");
+  const [newProjName, setNewProjName] = useState("");
+  const [newProjRab, setNewProjRab] = useState("");
+  const [newProjRap, setNewProjRap] = useState("");
+  const [creatingProject, setCreatingProject] = useState(false);
+
+  // Data from Supabase for active project
   const [project, setProject] = useState({
-    id: PROJECT_ID,
+    id: DEFAULT_PROJECT_ID,
     name: "Pembangunan Kios Donat Mooi Jombang",
     rab_contract: 86272000,
     rap_internal: 69000000,
@@ -167,6 +193,10 @@ export default function MRU_ICEMS_App() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const urlProjId = params.get("id");
+      if (urlProjId) {
+        setSelectedProjectId(urlProjId);
+      }
       if (params.get("view") === "client") {
         setViewMode("client");
       } else if (params.get("view") === "login") {
@@ -214,42 +244,56 @@ export default function MRU_ICEMS_App() {
   const userEmail = session?.user?.email?.toLowerCase() || "";
   const isDirector = userEmail === DIRECTOR_EMAIL;
 
-  const loadAllData = async () => {
+  const loadProjectsList = async () => {
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id, name")
+      .order("id", { ascending: false });
+    if (!error && data && data.length > 0) {
+      setProjectsList(data);
+      return data;
+    }
+    return [];
+  };
+
+  const loadAllData = async (targetProjectId = selectedProjectId) => {
     setDataLoading(true);
     try {
+      await loadProjectsList();
+
       const [projRes, expRes, photoRes, ccoRes] = await Promise.all([
         supabase
           .from("projects")
           .select("*")
-          .eq("id", PROJECT_ID)
+          .eq("id", targetProjectId)
           .maybeSingle(),
         supabase
           .from("expenses")
           .select("*")
-          .eq("project_id", PROJECT_ID)
+          .eq("project_id", targetProjectId)
           .order("created_at", { ascending: false }),
         supabase
           .from("progress_photos")
           .select("*")
-          .eq("project_id", PROJECT_ID)
+          .eq("project_id", targetProjectId)
           .order("created_at", { ascending: false }),
         supabase
           .from("cco_items")
           .select("*")
-          .eq("project_id", PROJECT_ID)
+          .eq("project_id", targetProjectId)
           .order("created_at", { ascending: false }),
       ]);
 
       if (projRes.data) {
         setProject((prev) => ({ ...prev, ...projRes.data }));
-        setRapInput(String(projRes.data.rap_internal ?? 69000000));
+        setRapInput(String(projRes.data.rap_internal ?? 0));
         setPlanInput(String(projRes.data.plan_progress ?? 0));
         setActualInput(String(projRes.data.actual_progress ?? 0));
         setStatusInput(projRes.data.status || "Berjalan");
       }
-      if (!expRes.error && expRes.data) setExpenses(expRes.data);
-      if (!photoRes.error && photoRes.data) setPhotos(photoRes.data);
-      if (!ccoRes.error && ccoRes.data) setCcoItems(ccoRes.data);
+      setExpenses(!expRes.error && expRes.data ? expRes.data : []);
+      setPhotos(!photoRes.error && photoRes.data ? photoRes.data : []);
+      setCcoItems(!ccoRes.error && ccoRes.data ? ccoRes.data : []);
     } catch (err) {
       console.error("Gagal memuat data:", err);
     } finally {
@@ -258,8 +302,60 @@ export default function MRU_ICEMS_App() {
   };
 
   useEffect(() => {
-    loadAllData();
-  }, [session]);
+    loadAllData(selectedProjectId);
+  }, [session, selectedProjectId]);
+
+  const openNewProjectModal = () => {
+    const suggestedId = generateNextProjectId(projectsList);
+    setNewProjId(suggestedId);
+    setNewProjName("");
+    setNewProjRab("");
+    setNewProjRap("");
+    setShowNewProjectModal(true);
+  };
+
+  const handleCreateNewProject = async (e) => {
+    e.preventDefault();
+    const idClean = newProjId.trim().toUpperCase();
+    const nameClean = newProjName.trim();
+    const rabVal = Number(newProjRab) || 0;
+    const rapVal = Number(newProjRap) || 0;
+
+    if (!idClean || !nameClean) {
+      alert("ID Proyek dan Nama Proyek wajib diisi.");
+      return;
+    }
+
+    setCreatingProject(true);
+    try {
+      const { error } = await supabase.from("projects").insert([
+        {
+          id: idClean,
+          name: nameClean,
+          rab_contract: rabVal,
+          rap_internal: rapVal,
+          plan_progress: 0,
+          actual_progress: 0,
+          status: "Berjalan",
+          termin_1_status: "Menunggu",
+          termin_2_status: "Belum",
+          termin_3_status: "Belum",
+          retention_status: "Garansi",
+        },
+      ]);
+
+      if (error) throw error;
+
+      setShowNewProjectModal(false);
+      await loadProjectsList();
+      setSelectedProjectId(idClean);
+      alert(`Proyek baru "${nameClean}" (${idClean}) berhasil dibuat!`);
+    } catch (err) {
+      alert("Gagal membuat proyek baru: " + (err.message || err));
+    } finally {
+      setCreatingProject(false);
+    }
+  };
 
   const totalExpenses = useMemo(
     () => expenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
@@ -363,7 +459,7 @@ export default function MRU_ICEMS_App() {
     setUploadingProofField(proofField);
     try {
       const compressed = await compressImage(file, 1200, 0.78);
-      const fileName = `termin_proofs/${PROJECT_ID}_${proofField}_${Date.now()}.jpg`;
+      const fileName = `termin_proofs/${selectedProjectId}_${proofField}_${Date.now()}.jpg`;
       const { error: upErr } = await supabase.storage
         .from("mru-uploads")
         .upload(fileName, compressed, { contentType: "image/jpeg" });
@@ -377,7 +473,7 @@ export default function MRU_ICEMS_App() {
       const { error: dbErr } = await supabase
         .from("projects")
         .update({ [proofField]: publicUrl })
-        .eq("id", PROJECT_ID);
+        .eq("id", selectedProjectId);
       if (dbErr) throw dbErr;
 
       setProject((prev) => ({ ...prev, [proofField]: publicUrl }));
@@ -397,7 +493,7 @@ export default function MRU_ICEMS_App() {
     setUploadingPhoto(true);
     try {
       const compressed = await compressImage(photoFile);
-      const fileName = `progress/${PROJECT_ID}_${Date.now()}.jpg`;
+      const fileName = `progress/${selectedProjectId}_${Date.now()}.jpg`;
       const { error: uploadError } = await supabase.storage
         .from("mru-uploads")
         .upload(fileName, compressed, { contentType: "image/jpeg" });
@@ -413,7 +509,7 @@ export default function MRU_ICEMS_App() {
         .from("progress_photos")
         .insert([
           {
-            project_id: PROJECT_ID,
+            project_id: selectedProjectId,
             date: formatLongDate(),
             stage: photoStage,
             caption: photoCaption.trim() || "Update progres lapangan",
@@ -425,7 +521,7 @@ export default function MRU_ICEMS_App() {
 
       setPhotoFile(null);
       setPhotoCaption("");
-      await loadAllData();
+      await loadAllData(selectedProjectId);
       alert("Foto progres berhasil diunggah!");
     } catch (err) {
       alert("Gagal mengunggah foto: " + (err.message || err));
@@ -442,7 +538,7 @@ export default function MRU_ICEMS_App() {
         .delete()
         .eq("id", photo.id);
       if (error) throw error;
-      await loadAllData();
+      await loadAllData(selectedProjectId);
     } catch (err) {
       alert("Gagal menghapus foto: " + (err.message || err));
     }
@@ -459,7 +555,7 @@ export default function MRU_ICEMS_App() {
       let receiptUrl = null;
       if (expReceipt) {
         const compressed = await compressImage(expReceipt, 1000, 0.7);
-        const fileName = `receipts/${PROJECT_ID}_${Date.now()}.jpg`;
+        const fileName = `receipts/${selectedProjectId}_${Date.now()}.jpg`;
         const { error: upErr } = await supabase.storage
           .from("mru-uploads")
           .upload(fileName, compressed, { contentType: "image/jpeg" });
@@ -488,7 +584,7 @@ export default function MRU_ICEMS_App() {
       } else {
         const { error } = await supabase.from("expenses").insert([
           {
-            project_id: PROJECT_ID,
+            project_id: selectedProjectId,
             date: formatShortDate(),
             category: expCategory,
             vendor: expVendor.trim(),
@@ -504,7 +600,7 @@ export default function MRU_ICEMS_App() {
       setExpDesc("");
       setExpAmount("");
       setExpReceipt(null);
-      await loadAllData();
+      await loadAllData(selectedProjectId);
       alert("Catatan pengeluaran berhasil disimpan!");
     } catch (err) {
       alert("Gagal menyimpan pengeluaran: " + (err.message || err));
@@ -527,7 +623,7 @@ export default function MRU_ICEMS_App() {
     try {
       const { error } = await supabase.from("expenses").delete().eq("id", id);
       if (error) throw error;
-      await loadAllData();
+      await loadAllData(selectedProjectId);
     } catch (err) {
       alert("Gagal menghapus pengeluaran: " + (err.message || err));
     }
@@ -543,7 +639,7 @@ export default function MRU_ICEMS_App() {
     try {
       const { error } = await supabase.from("cco_items").insert([
         {
-          project_id: PROJECT_ID,
+          project_id: selectedProjectId,
           date: formatShortDate(),
           description: ccoDesc.trim(),
           amount: Number(ccoAmount),
@@ -554,7 +650,7 @@ export default function MRU_ICEMS_App() {
       if (error) throw error;
       setCcoDesc("");
       setCcoAmount("");
-      await loadAllData();
+      await loadAllData(selectedProjectId);
       alert("Item CCO berhasil ditambahkan!");
     } catch (err) {
       alert("Gagal menambah CCO: " + (err.message || err));
@@ -563,7 +659,6 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // Sinkronisasi status CCO + update otomatis RAB & RAP (anti double-count)
   const handleUpdateCcoStatus = async (item, newStatus) => {
     if (!item?.id) {
       alert("ID item CCO tidak ditemukan.");
@@ -599,7 +694,7 @@ export default function MRU_ICEMS_App() {
         const { error: projErr } = await supabase
           .from("projects")
           .update({ rab_contract: nextRab, rap_internal: nextRap })
-          .eq("id", PROJECT_ID);
+          .eq("id", selectedProjectId);
 
         if (projErr) throw projErr;
       }
@@ -695,10 +790,10 @@ export default function MRU_ICEMS_App() {
       const { error } = await supabase
         .from("projects")
         .update(updatePayload)
-        .eq("id", PROJECT_ID);
+        .eq("id", selectedProjectId);
 
       if (error) throw error;
-      await loadAllData();
+      await loadAllData(selectedProjectId);
       alert("Pengaturan proyek berhasil disimpan!" + autoAlertMsg);
     } catch (err) {
       alert("Gagal menyimpan pengaturan: " + (err.message || err));
@@ -710,12 +805,14 @@ export default function MRU_ICEMS_App() {
   const handleSendWhatsAppReminder = () => {
     const portalUrl =
       typeof window !== "undefined"
-        ? `${window.location.origin}?view=client`
+        ? `${window.location.origin}?view=client&id=${encodeURIComponent(
+            selectedProjectId
+          )}`
         : "";
     const progress = Number(project.actual_progress) || 0;
     const alertInfo = activePaymentAlert;
 
-    let text = `Halo Bapak/Ibu, berikut update terbaru proyek *${project.name}* (${PROJECT_ID}):\n\n• Realisasi Progres: *${progress}%*\n• Status: *${project.status || "Berjalan"}*\n`;
+    let text = `Halo Bapak/Ibu, berikut update terbaru proyek *${project.name}* (${selectedProjectId}):\n\n• Realisasi Progres: *${progress}%*\n• Status: *${project.status || "Berjalan"}*\n`;
 
     if (alertInfo) {
       text += `\n🔔 *${alertInfo.title}*\nNominal: *${formatRupiah(
@@ -743,7 +840,7 @@ export default function MRU_ICEMS_App() {
       const { error } = await supabase
         .from("projects")
         .update({ [field]: nextVal })
-        .eq("id", PROJECT_ID);
+        .eq("id", selectedProjectId);
       if (error) throw error;
       setProject((prev) => ({ ...prev, [field]: nextVal }));
     } catch (err) {
@@ -775,7 +872,7 @@ export default function MRU_ICEMS_App() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `Rekap_Belanja_${PROJECT_ID}.csv`;
+    link.download = `Rekap_Belanja_${selectedProjectId}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1045,12 +1142,109 @@ export default function MRU_ICEMS_App() {
     );
   }
 
-  // INTERNAL PANEL HEADER
+  // MODAL TAMBAH PROYEK BARU
+  const renderNewProjectModal = () =>
+    showNewProjectModal && (
+      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FolderPlus className="w-5 h-5 text-amber-500" />
+              <h2 className="font-bold text-slate-900 text-base">
+                Buat Proyek Baru
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewProjectModal(false)}
+              className="text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateNewProject} className="space-y-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                ID Proyek
+              </label>
+              <input
+                type="text"
+                required
+                value={newProjId}
+                onChange={(e) => setNewProjId(e.target.value)}
+                placeholder="PRJ-2026-003"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1 uppercase"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600">
+                Nama Proyek
+              </label>
+              <input
+                type="text"
+                required
+                value={newProjName}
+                onChange={(e) => setNewProjName(e.target.value)}
+                placeholder="Contoh: Renovasi Rumah Bapak Budi Mojokerto"
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  RAB Kontrak (Rp)
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={newProjRab}
+                  onChange={(e) => setNewProjRab(e.target.value)}
+                  placeholder="100000000"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-600">
+                  RAP Internal (Rp)
+                </label>
+                <input
+                  type="number"
+                  required
+                  value={newProjRap}
+                  onChange={(e) => setNewProjRap(e.target.value)}
+                  placeholder="80000000"
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowNewProjectModal(false)}
+                className="flex-1 border border-slate-300 text-slate-700 rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={creatingProject}
+                className="flex-1 bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-800 disabled:opacity-60"
+              >
+                {creatingProject ? "Menyimpan..." : "Simpan Proyek"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+
+  // INTERNAL PANEL HEADER + PEMILIH PROYEK
   const renderHeader = () => (
     <header className="bg-slate-900 text-white px-4 py-4 shadow sticky top-0 z-20">
       <div className="max-w-lg mx-auto space-y-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center shrink-0">
             <Building2 className="w-6 h-6" />
           </div>
           <div className="min-w-0">
@@ -1062,6 +1256,35 @@ export default function MRU_ICEMS_App() {
             </p>
           </div>
         </div>
+
+        {/* Selector Proyek + Tombol + Proyek Baru */}
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedProjectId}
+            onChange={(e) => setSelectedProjectId(e.target.value)}
+            className="flex-1 min-w-0 bg-slate-800 border border-slate-700 text-white text-xs rounded-lg px-2.5 py-2"
+          >
+            {projectsList.length > 0 ? (
+              projectsList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id} — {p.name}
+                </option>
+              ))
+            ) : (
+              <option value={selectedProjectId}>{selectedProjectId}</option>
+            )}
+          </select>
+          {isDirector && (
+            <button
+              type="button"
+              onClick={openNewProjectModal}
+              className="shrink-0 text-xs bg-amber-400 hover:bg-amber-300 text-slate-900 px-3 py-2 rounded-lg font-bold flex items-center gap-1"
+            >
+              <Plus className="w-3.5 h-3.5" /> Proyek Baru
+            </button>
+          )}
+        </div>
+
         <div className="flex flex-wrap gap-2">
           {isDirector && viewMode === "director" && (
             <button
@@ -1101,6 +1324,7 @@ export default function MRU_ICEMS_App() {
     return (
       <div className="min-h-screen bg-slate-50 pb-12">
         {renderHeader()}
+        {renderNewProjectModal()}
         <main className="max-w-lg mx-auto p-4 space-y-4">
           {dataLoading && (
             <p className="text-xs text-slate-500 text-center">
@@ -1374,12 +1598,16 @@ export default function MRU_ICEMS_App() {
                         }
                         className="text-xs bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold"
                       >
-                        {updatingCcoId === item.id ? "Memproses..." : "ACC Klien"}
+                        {updatingCcoId === item.id
+                          ? "Memproses..."
+                          : "ACC Klien"}
                       </button>
                       <button
                         type="button"
                         disabled={updatingCcoId === item.id}
-                        onClick={() => handleUpdateCcoStatus(item, "Dibatalkan")}
+                        onClick={() =>
+                          handleUpdateCcoStatus(item, "Dibatalkan")
+                        }
                         className="text-xs bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold"
                       >
                         Batalkan
@@ -1487,6 +1715,7 @@ export default function MRU_ICEMS_App() {
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       {renderHeader()}
+      {renderNewProjectModal()}
       <main className="max-w-lg mx-auto p-4 space-y-4">
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
           <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
