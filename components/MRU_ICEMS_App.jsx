@@ -129,6 +129,8 @@ export default function MRU_ICEMS_App() {
 
   // Navigation: "client" | "director" | "admin" | "login"
   const [viewMode, setViewMode] = useState("client");
+  // Tab mini khusus Admin: "foto" | "belanja" | "kendala" | "tukang" | "cco"
+  const [adminTab, setAdminTab] = useState("foto");
 
   // Multi-project state
   const [projectsList, setProjectsList] = useState([]);
@@ -438,8 +440,7 @@ export default function MRU_ICEMS_App() {
   );
 
   const totalKasbon = useMemo(
-    () =>
-      workerLogs.reduce((sum, w) => sum + (Number(w.kasbon) || 0), 0),
+    () => workerLogs.reduce((sum, w) => sum + (Number(w.kasbon) || 0), 0),
     [workerLogs]
   );
 
@@ -447,6 +448,11 @@ export default function MRU_ICEMS_App() {
     () => (Number(project.rap_internal) || 0) - totalExpenses,
     [project.rap_internal, totalExpenses]
   );
+
+  const rapRatioLeft = useMemo(() => {
+    const rap = Number(project.rap_internal) || 0;
+    return rap > 0 ? (sisaRap / rap) * 100 : 100;
+  }, [project.rap_internal, sisaRap]);
 
   const plannedMargin = useMemo(
     () =>
@@ -459,6 +465,17 @@ export default function MRU_ICEMS_App() {
       (Number(project.actual_progress) || 0) -
       (Number(project.plan_progress) || 0),
     [project.actual_progress, project.plan_progress]
+  );
+
+  const filledDocsCount = useMemo(
+    () =>
+      [
+        project.spk_url,
+        project.rab_url,
+        project.drawing_url,
+        project.bast_url,
+      ].filter(Boolean).length,
+    [project]
   );
 
   // Deteksi pecah nota (akumulasi belanja per tanggal + vendor melewati batas approval)
@@ -739,7 +756,7 @@ export default function MRU_ICEMS_App() {
     setExpVendor(item.vendor || "");
     setExpDesc(item.description || "");
     setExpAmount(String(item.amount || ""));
-    window.scrollTo({ top: 300, behavior: "smooth" });
+    window.scrollTo({ top: 180, behavior: "smooth" });
   };
 
   const handleDeleteExpense = async (item) => {
@@ -1002,7 +1019,7 @@ export default function MRU_ICEMS_App() {
 
       if (error) throw error;
       await loadAllData(selectedProjectId);
-      alert("Pengaturan proyek v3.0 berhasil disimpan!" + autoAlertMsg);
+      alert("Pengaturan proyek v3.1 berhasil disimpan!" + autoAlertMsg);
     } catch (err) {
       alert("Gagal menyimpan pengaturan: " + (err.message || err));
     } finally {
@@ -1091,7 +1108,7 @@ export default function MRU_ICEMS_App() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
-        Memuat MRU ICEMS v3.0...
+        Memuat MRU ICEMS v3.1...
       </div>
     );
   }
@@ -1107,7 +1124,7 @@ export default function MRU_ICEMS_App() {
             </div>
             <div>
               <h1 className="font-bold text-slate-900 text-lg">
-                MRU ICEMS v3.0
+                MRU ICEMS v3.1
               </h1>
               <p className="text-xs text-slate-500">Login Panel Internal</p>
             </div>
@@ -1209,12 +1226,23 @@ export default function MRU_ICEMS_App() {
       ? `•••• •••• ${project.bank_account_number.slice(-4)}`
       : "";
 
+    const scheduleText =
+      project.start_date && project.target_end_date
+        ? `${project.start_date} s.d. ${project.target_end_date}`
+        : project.start_date || project.target_end_date || "";
+
     const docLinks = [
       { label: "SPK / Kontrak Kerja", url: project.spk_url },
       { label: "RAB Final", url: project.rab_url },
       { label: "Gambar Kerja (2D/3D)", url: project.drawing_url },
       { label: "BAST-1 / BAST-2", url: project.bast_url },
     ].filter((d) => d.url);
+
+    const planPct = Math.min(100, Math.max(0, Number(project.plan_progress) || 0));
+    const actualPct = Math.min(
+      100,
+      Math.max(0, Number(project.actual_progress) || 0)
+    );
 
     return (
       <div className="min-h-screen bg-slate-50 pb-12">
@@ -1225,8 +1253,8 @@ export default function MRU_ICEMS_App() {
                 <Building2 className="w-6 h-6" />
               </div>
               <div className="min-w-0">
-                <h1 className="font-bold text-base leading-tight">
-                  MRU ICEMS — Portal Klien
+                <h1 className="font-bold text-base leading-tight whitespace-nowrap">
+                  Portal Klien MRU
                 </h1>
                 <p className="text-xs text-slate-300 truncate">
                   {project.name}
@@ -1236,14 +1264,14 @@ export default function MRU_ICEMS_App() {
             {session ? (
               <button
                 onClick={() => setViewMode(isDirector ? "director" : "admin")}
-                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium shrink-0"
+                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium shrink-0 whitespace-nowrap"
               >
                 Panel Internal
               </button>
             ) : (
               <button
                 onClick={() => setViewMode("login")}
-                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 shrink-0"
+                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 shrink-0 whitespace-nowrap"
               >
                 <Lock className="w-3.5 h-3.5" /> Internal
               </button>
@@ -1277,36 +1305,43 @@ export default function MRU_ICEMS_App() {
               </span>
             </div>
 
-            {(project.address ||
-              project.start_date ||
-              project.target_end_date) && (
+            {(project.address || scheduleText) && (
               <div className="text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5 space-y-0.5">
                 {project.address && (
                   <p>
                     <strong>Lokasi:</strong> {project.address}
                   </p>
                 )}
-                {(project.start_date || project.target_end_date) && (
+                {scheduleText && (
                   <p>
-                    <strong>Jadwal:</strong> {project.start_date || "-"} s.d.{" "}
-                    {project.target_end_date || "-"}
+                    <strong>Jadwal:</strong> {scheduleText}
                   </p>
                 )}
               </div>
             )}
 
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-slate-50 rounded-xl p-3">
+              <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
                 <p className="text-xs text-slate-500">Rencana Progres</p>
-                <p className="text-lg font-bold text-slate-900">
-                  {project.plan_progress || 0}%
-                </p>
+                <p className="text-lg font-bold text-slate-900">{planPct}%</p>
+                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-slate-500 rounded-full transition-all"
+                    style={{ width: `${planPct}%` }}
+                  />
+                </div>
               </div>
-              <div className="bg-emerald-50 rounded-xl p-3">
+              <div className="bg-emerald-50 rounded-xl p-3 space-y-1.5">
                 <p className="text-xs text-emerald-700">Realisasi Lapangan</p>
                 <p className="text-lg font-bold text-emerald-700">
-                  {project.actual_progress || 0}%
+                  {actualPct}%
                 </p>
+                <div className="w-full h-1.5 bg-emerald-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 rounded-full transition-all"
+                    style={{ width: `${actualPct}%` }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -1454,14 +1489,14 @@ export default function MRU_ICEMS_App() {
           )}
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Camera className="w-4 h-4 text-emerald-600" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Camera className="w-4 h-4 text-emerald-600 shrink-0" />
                 <h2 className="font-bold text-slate-900 text-sm">
-                  Dokumentasi Progres Lapangan Harian
+                  Dokumentasi Progres Lapangan
                 </h2>
               </div>
-              <span className="text-xs text-slate-500">
+              <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                 {photos.length} foto
               </span>
             </div>
@@ -1596,19 +1631,19 @@ export default function MRU_ICEMS_App() {
       </div>
     );
 
-  // INTERNAL HEADER
+  // INTERNAL HEADER (Rapi 1 baris di HP)
   const renderHeader = () => (
-    <header className="bg-slate-900 text-white px-4 py-4 shadow sticky top-0 z-20">
-      <div className="max-w-lg mx-auto space-y-3">
+    <header className="bg-slate-900 text-white px-4 py-3.5 shadow sticky top-0 z-20">
+      <div className="max-w-lg mx-auto space-y-2.5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center shrink-0">
-            <Building2 className="w-6 h-6" />
+          <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-bold text-base leading-tight">
-              MRU ICEMS v3.0 — Panel Internal
+            <h1 className="font-bold text-sm leading-tight">
+              MRU ICEMS v3.1 — Panel Internal
             </h1>
-            <p className="text-xs text-slate-300 truncate">
+            <p className="text-[11px] text-slate-300 truncate">
               {isDirector ? "Direktur" : "Admin / Lapangan"} • {userEmail}
             </p>
           </div>
@@ -1634,39 +1669,39 @@ export default function MRU_ICEMS_App() {
             <button
               type="button"
               onClick={openNewProjectModal}
-              className="shrink-0 text-xs bg-amber-400 hover:bg-amber-300 text-slate-900 px-3 py-2 rounded-lg font-bold flex items-center gap-1"
+              className="shrink-0 text-xs bg-amber-400 hover:bg-amber-300 text-slate-900 px-3 py-2 rounded-lg font-bold flex items-center gap-1 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" /> Proyek Baru
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex items-center gap-2">
           {isDirector && viewMode === "director" && (
             <button
               onClick={() => setViewMode("admin")}
-              className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium"
+              className="flex-1 text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg font-medium whitespace-nowrap"
             >
-              Buka Tab Admin
+              Tab Admin
             </button>
           )}
           {isDirector && viewMode === "admin" && (
             <button
               onClick={() => setViewMode("director")}
-              className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium"
+              className="flex-1 text-xs bg-slate-700 hover:bg-slate-600 px-2.5 py-1.5 rounded-lg font-medium whitespace-nowrap"
             >
-              Kembali ke Direktur
+              Direktur
             </button>
           )}
           <button
             onClick={() => setViewMode("client")}
-            className="text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1"
+            className="flex-1 text-xs bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 rounded-lg font-medium flex items-center justify-center gap-1 whitespace-nowrap"
           >
-            Lihat Link Klien <ExternalLink className="w-3.5 h-3.5" />
+            Link Klien <ExternalLink className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleLogout}
-            className="text-xs bg-rose-600 hover:bg-rose-500 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1"
+            className="flex-1 text-xs bg-rose-600 hover:bg-rose-500 px-2.5 py-1.5 rounded-lg font-medium flex items-center justify-center gap-1 whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" /> Keluar
           </button>
@@ -1735,8 +1770,16 @@ export default function MRU_ICEMS_App() {
               <p className="text-2xl font-bold text-slate-900 mt-1">
                 {formatRupiah(project.rap_internal)}
               </p>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Sisa RAP: {formatRupiah(sisaRap)}
+              <p
+                className={`text-xs font-semibold mt-0.5 ${
+                  rapRatioLeft < 10
+                    ? "text-rose-600"
+                    : rapRatioLeft < 25
+                    ? "text-amber-700"
+                    : "text-slate-500"
+                }`}
+              >
+                Sisa RAP: {formatRupiah(sisaRap)} ({Math.round(rapRatioLeft)}%)
               </p>
             </div>
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
@@ -1759,7 +1802,15 @@ export default function MRU_ICEMS_App() {
               <p className="text-2xl font-bold text-emerald-600 mt-1">
                 {project.actual_progress || 0}% / {project.plan_progress || 0}%
               </p>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p
+                className={`text-xs font-semibold mt-0.5 ${
+                  progressDeviation < -5
+                    ? "text-rose-600"
+                    : progressDeviation > 0
+                    ? "text-emerald-700"
+                    : "text-slate-500"
+                }`}
+              >
                 Deviasi: {progressDeviation >= 0 ? "+" : ""}
                 {progressDeviation}%
               </p>
@@ -1831,15 +1882,16 @@ export default function MRU_ICEMS_App() {
             <button
               type="button"
               onClick={() => setShowDocsConfig((v) => !v)}
-              className="w-full flex items-center justify-between text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+              className="w-full flex items-center justify-between gap-2 text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5"
             >
-              <span>
-                Keamanan PIN, Rekening Resmi & Arsip Dokumen Drive (v3.0)
+              <span className="text-left">
+                PIN, Rekening & Arsip Drive ({filledDocsCount}/4)
+                {project.client_pin ? " • PIN Aktif" : ""}
               </span>
               {showDocsConfig ? (
-                <ChevronUp className="w-4 h-4" />
+                <ChevronUp className="w-4 h-4 shrink-0" />
               ) : (
-                <ChevronDown className="w-4 h-4" />
+                <ChevronDown className="w-4 h-4 shrink-0" />
               )}
             </button>
 
@@ -1847,8 +1899,8 @@ export default function MRU_ICEMS_App() {
               <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="text-[11px] text-slate-500">
-                      PIN Portal Klien (opsional)
+                    <label className="text-[11px] text-slate-500 whitespace-nowrap">
+                      PIN Klien (opsional)
                     </label>
                     <input
                       type="text"
@@ -1859,8 +1911,8 @@ export default function MRU_ICEMS_App() {
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] text-slate-500">
-                      Batas Approval Admin (Rp)
+                    <label className="text-[11px] text-slate-500 whitespace-nowrap">
+                      Batas ACC Admin (Rp)
                     </label>
                     <input
                       type="number"
@@ -1870,33 +1922,48 @@ export default function MRU_ICEMS_App() {
                     />
                   </div>
                 </div>
-                <input
-                  type="text"
-                  placeholder="Alamat Lokasi Proyek"
-                  value={addressInput}
-                  onChange={(e) => setAddressInput(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
-                />
+                <div>
+                  <label className="text-[11px] text-slate-500">
+                    Alamat Lokasi Proyek
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Alamat lengkap lokasi proyek"
+                    value={addressInput}
+                    onChange={(e) => setAddressInput(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs mt-0.5 bg-white"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Tgl Mulai (mis: 20/12/2026)"
-                    value={startDateInput}
-                    onChange={(e) => setStartDateInput(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Target Selesai"
-                    value={targetEndDateInput}
-                    onChange={(e) => setTargetEndDateInput(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
-                  />
+                  <div>
+                    <label className="text-[11px] text-slate-500">
+                      Tgl Mulai
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="20/12/2026"
+                      value={startDateInput}
+                      onChange={(e) => setStartDateInput(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs mt-0.5 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-500">
+                      Target Selesai
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="20/02/2027"
+                      value={targetEndDateInput}
+                      onChange={(e) => setTargetEndDateInput(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs mt-0.5 bg-white"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
-                    placeholder="Nama Bank (mis: BCA / Mandiri)"
+                    placeholder="Nama Bank"
                     value={bankNameInput}
                     onChange={(e) => setBankNameInput(e.target.value)}
                     className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
@@ -1918,28 +1985,28 @@ export default function MRU_ICEMS_App() {
                 />
                 <input
                   type="url"
-                  placeholder="Link Google Drive PDF SPK / Kontrak"
+                  placeholder="Link Drive PDF SPK / Kontrak"
                   value={spkUrlInput}
                   onChange={(e) => setSpkUrlInput(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                 />
                 <input
                   type="url"
-                  placeholder="Link Google Drive PDF RAB Final"
+                  placeholder="Link Drive PDF RAB Final"
                   value={rabUrlInput}
                   onChange={(e) => setRabUrlInput(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                 />
                 <input
                   type="url"
-                  placeholder="Link Google Drive Gambar Kerja 2D/3D"
+                  placeholder="Link Drive Gambar Kerja 2D/3D"
                   value={drawingUrlInput}
                   onChange={(e) => setDrawingUrlInput(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
                 />
                 <input
                   type="url"
-                  placeholder="Link Google Drive BAST-1 / BAST-2"
+                  placeholder="Link Drive BAST-1 / BAST-2"
                   value={bastUrlInput}
                   onChange={(e) => setBastUrlInput(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
@@ -2053,7 +2120,6 @@ export default function MRU_ICEMS_App() {
             </button>
           </div>
 
-          {/* Approval Belanja Menunggu ACC */}
           {expenses.some((e) => e.approval_status === "Menunggu ACC") && (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-300 space-y-2.5">
               <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
@@ -2079,7 +2145,7 @@ export default function MRU_ICEMS_App() {
                     <button
                       type="button"
                       onClick={() => handleApproveExpense(item)}
-                      className="text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-semibold shrink-0"
+                      className="text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-semibold shrink-0 whitespace-nowrap"
                     >
                       ACC & Kunci
                     </button>
@@ -2088,14 +2154,13 @@ export default function MRU_ICEMS_App() {
             </div>
           )}
 
-          {/* Ringkasan CCO */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-600" /> Kontrol Pekerjaan
-                Tambah / Kurang (CCO)
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-blue-600 shrink-0" /> Kontrol
+                CCO
               </h2>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                 {activeCcoItems.length} menunggu
               </span>
             </div>
@@ -2245,400 +2310,431 @@ export default function MRU_ICEMS_App() {
     );
   }
 
-  // ADMIN / LAPANGAN VIEW
+  // ADMIN / LAPANGAN VIEW (Dengan Tab Mini agar tidak scroll panjang)
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       {renderHeader()}
       {renderNewProjectModal()}
       <main className="max-w-lg mx-auto p-4 space-y-4">
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto Progres
-            Lapangan
-          </h2>
-          <select
-            value={photoStage}
-            onChange={(e) => setPhotoStage(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white"
-          >
-            {STAGE_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
-          <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-3 text-center text-sm text-slate-600 cursor-pointer hover:bg-slate-50">
-            <input
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
-            />
-            {photoFile ? photoFile.name : "Pilih / Ambil Foto"}
-          </label>
-          <input
-            type="text"
-            placeholder="Keterangan progres hari ini"
-            value={photoCaption}
-            onChange={(e) => setPhotoCaption(e.target.value)}
-            className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-          />
-          <button
-            type="button"
-            onClick={handleAddPhoto}
-            disabled={uploadingPhoto || !photoFile}
-            className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:bg-slate-300"
-          >
-            <Plus className="w-4 h-4" />
-            {uploadingPhoto ? "Mengunggah..." : "Posting Foto"}
-          </button>
-
-          <div className="pt-2 space-y-2">
-            <p className="text-sm font-bold text-slate-800">
-              Foto Terunggah ({photos.length})
-            </p>
-            {photos.map((photo) => (
-              <div
-                key={photo.id}
-                className="relative rounded-xl overflow-hidden border border-slate-200"
-              >
-                <img
-                  src={photo.image_url}
-                  alt={photo.caption}
-                  className="w-full h-44 object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleDeletePhoto(photo)}
-                  className="absolute top-2 right-2 bg-rose-600 text-white p-1.5 rounded-lg shadow"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-                <div className="p-2.5 bg-white">
-                  <p className="text-[11px] font-semibold text-emerald-700">
-                    {photo.stage}
-                  </p>
-                  <p className="text-xs text-slate-700">{photo.caption}</p>
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="grid grid-cols-5 gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm">
+          {[
+            { id: "foto", label: "Foto" },
+            { id: "belanja", label: "Belanja" },
+            { id: "kendala", label: "Kendala" },
+            { id: "tukang", label: "Tukang" },
+            { id: "cco", label: "CCO" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAdminTab(tab.id)}
+              className={`py-2 text-xs font-bold rounded-xl transition whitespace-nowrap ${
+                adminTab === tab.id
+                  ? "bg-slate-900 text-amber-400 shadow"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <div className="flex flex-col gap-1">
-            <h2 className="font-bold text-slate-900 text-base">
-              Catat Belanja Material & Gaji Tukang
+        {adminTab === "foto" && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+              <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto
+              Progres
             </h2>
-            <span className="inline-block w-fit text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
-              Sisa RAP: {formatRupiah(sisaRap)}
-            </span>
-          </div>
-
-          <form onSubmit={handleSaveExpense} className="space-y-2.5">
             <select
-              value={expCategory}
-              onChange={(e) => setExpCategory(e.target.value)}
+              value={photoStage}
+              onChange={(e) => setPhotoStage(e.target.value)}
               className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white"
             >
-              <option value="Material">Belanja Material</option>
-              <option value="Gaji Tukang">Gaji Tukang</option>
-              <option value="Operasional">Operasional / Transport</option>
+              {STAGE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
             </select>
-            <input
-              type="text"
-              placeholder="Nama Toko / Tukang"
-              value={expVendor}
-              onChange={(e) => setExpVendor(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-            />
-            <input
-              type="text"
-              placeholder="Rincian"
-              value={expDesc}
-              onChange={(e) => setExpDesc(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-            />
-            <input
-              type="number"
-              placeholder="Nominal (Rp)"
-              value={expAmount}
-              onChange={(e) => setExpAmount(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-            />
-            <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-2.5 text-center text-sm text-slate-600 cursor-pointer hover:bg-slate-50">
+            <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-3 text-center text-sm text-slate-600 cursor-pointer hover:bg-slate-50">
               <input
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={(e) => setExpReceipt(e.target.files?.[0] || null)}
+                onChange={(e) => setPhotoFile(e.target.files?.[0] || null)}
               />
-              {expReceipt ? expReceipt.name : "Lampirkan Foto Nota"}
+              {photoFile ? photoFile.name : "Pilih / Ambil Foto"}
             </label>
-            <button
-              type="submit"
-              disabled={savingExpense}
-              className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold"
-            >
-              {savingExpense
-                ? "Menyimpan..."
-                : editingExpenseId
-                ? "Simpan Perubahan"
-                : "Simpan Catatan"}
-            </button>
-          </form>
-
-          <div className="space-y-2 pt-2">
-            {expenses.map((item) => (
-              <div
-                key={item.id}
-                className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-[11px] text-slate-500">
-                    {item.category} • {item.date} • {item.vendor}
-                  </p>
-                  <p className="text-sm font-medium text-slate-900">
-                    {item.description}
-                  </p>
-                  <span
-                    className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 ${
-                      item.approval_status === "ACC Direktur"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : item.approval_status === "Menunggu ACC"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    {item.approval_status || "Otomatis"}
-                    {item.is_locked ? " • Terkunci" : ""}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {item.receipt_url && (
-                    <a
-                      href={item.receipt_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs font-semibold text-blue-600 hover:underline"
-                    >
-                      Nota
-                    </a>
-                  )}
-                  <span className="text-sm font-bold text-slate-900">
-                    {formatRupiah(item.amount)}
-                  </span>
-                  {(!item.is_locked || isDirector) && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleEditExpense(item)}
-                        className="text-amber-600"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteExpense(item)}
-                        className="text-rose-600"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Issue Log Kendala Lapangan */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-500" /> Laporan Kendala
-            Lapangan (Issue Log)
-          </h2>
-          <form onSubmit={handleAddIssueLog} className="space-y-2.5">
-            <select
-              value={issueCat}
-              onChange={(e) => setIssueCat(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
-            >
-              <option value="Kendala Cuaca">Kendala Cuaca / Hujan</option>
-              <option value="Material Kosong">Material Kosong di Toko</option>
-              <option value="Revisi Owner">Revisi dari Owner</option>
-              <option value="Lainnya">Kendala Teknis Lainnya</option>
-            </select>
             <input
               type="text"
-              placeholder="Jelaskan kendala yang menghambat pekerjaan"
-              value={issueDesc}
-              onChange={(e) => setIssueDesc(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              placeholder="Keterangan progres hari ini"
+              value={photoCaption}
+              onChange={(e) => setPhotoCaption(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
             />
-            <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-2 text-center text-xs text-slate-600 cursor-pointer">
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => setIssuePhoto(e.target.files?.[0] || null)}
-              />
-              {issuePhoto ? issuePhoto.name : "Foto Bukti Kendala (opsional)"}
-            </label>
             <button
-              type="submit"
-              disabled={savingIssue}
-              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl py-2 text-sm font-bold"
+              type="button"
+              onClick={handleAddPhoto}
+              disabled={uploadingPhoto || !photoFile}
+              className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:bg-slate-300"
             >
-              {savingIssue ? "Menyimpan..." : "Catat Kendala"}
+              <Plus className="w-4 h-4" />
+              {uploadingPhoto ? "Mengunggah..." : "Posting Foto"}
             </button>
-          </form>
-          {issueLogs.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {issueLogs.map((log) => (
+
+            <div className="pt-2 space-y-2">
+              <p className="text-sm font-bold text-slate-800">
+                Foto Terunggah ({photos.length})
+              </p>
+              {photos.map((photo) => (
                 <div
-                  key={log.id}
-                  className="text-xs border border-slate-200 rounded-xl p-2.5 bg-slate-50"
+                  key={photo.id}
+                  className="relative rounded-xl overflow-hidden border border-slate-200"
                 >
-                  <p className="font-semibold text-slate-800">
-                    {log.category} • {log.date}
-                  </p>
-                  <p className="text-slate-600">{log.description}</p>
-                  {log.photo_url && (
-                    <a
-                      href={log.photo_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-blue-600 font-semibold hover:underline"
-                    >
-                      Lihat Foto ↗
-                    </a>
-                  )}
+                  <img
+                    src={photo.image_url}
+                    alt={photo.caption}
+                    className="w-full h-44 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePhoto(photo)}
+                    className="absolute top-2 right-2 bg-rose-600 text-white p-1.5 rounded-lg shadow"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                  <div className="p-2.5 bg-white">
+                    <p className="text-[11px] font-semibold text-emerald-700">
+                      {photo.stage}
+                    </p>
+                    <p className="text-xs text-slate-700">{photo.caption}</p>
+                  </div>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-
-        {/* Absensi & Kasbon Tukang */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-              <HardHat className="w-4 h-4 text-slate-700" /> Absensi & Kasbon
-              Tukang
-            </h2>
-            <span className="text-[11px] font-semibold text-slate-600">
-              Total Kasbon: {formatRupiah(totalKasbon)}
-            </span>
           </div>
-          <form onSubmit={handleAddWorkerLog} className="space-y-2.5">
-            <div className="grid grid-cols-2 gap-2">
+        )}
+
+        {adminTab === "belanja" && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+            <div className="flex flex-col gap-1">
+              <h2 className="font-bold text-slate-900 text-base">
+                Catat Belanja & Gaji Tukang
+              </h2>
+              <span className="inline-block w-fit text-xs font-semibold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+                Sisa RAP: {formatRupiah(sisaRap)}
+              </span>
+            </div>
+
+            <form onSubmit={handleSaveExpense} className="space-y-2.5">
+              <select
+                value={expCategory}
+                onChange={(e) => setExpCategory(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white"
+              >
+                <option value="Material">Belanja Material</option>
+                <option value="Gaji Tukang">Gaji Tukang</option>
+                <option value="Operasional">Operasional / Transport</option>
+              </select>
               <input
                 type="text"
-                placeholder="Nama Tukang / Kenek"
-                value={workerName}
-                onChange={(e) => setWorkerName(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                placeholder="Nama toko / tukang"
+                value={expVendor}
+                onChange={(e) => setExpVendor(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
               />
-              <select
-                value={workerRole}
-                onChange={(e) => setWorkerRole(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
-              >
-                <option value="Mandor">Mandor</option>
-                <option value="Tukang">Tukang</option>
-                <option value="Kenek">Kenek</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={workerAttendance}
-                onChange={(e) => setWorkerAttendance(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
-              >
-                <option value="Hadir">Hadir</option>
-                <option value="Setengah Hari">Setengah Hari</option>
-                <option value="Lembur">Lembur</option>
-                <option value="Izin">Izin / Absen</option>
-              </select>
+              <input
+                type="text"
+                placeholder="Rincian"
+                value={expDesc}
+                onChange={(e) => setExpDesc(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
+              />
               <input
                 type="number"
-                placeholder="Kasbon (Rp)"
-                value={workerKasbon}
-                onChange={(e) => setWorkerKasbon(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                placeholder="Nominal (Rp)"
+                value={expAmount}
+                onChange={(e) => setExpAmount(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
               />
-            </div>
-            <input
-              type="text"
-              placeholder="Catatan singkat (opsional)"
-              value={workerNotes}
-              onChange={(e) => setWorkerNotes(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={savingWorker}
-              className="w-full bg-slate-800 hover:bg-slate-700 text-white rounded-xl py-2 text-sm font-semibold"
-            >
-              {savingWorker ? "Menyimpan..." : "Simpan Absensi"}
-            </button>
-          </form>
-          {workerLogs.length > 0 && (
-            <div className="space-y-1.5 pt-1">
-              {workerLogs.map((w) => (
+              <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-2.5 text-center text-sm text-slate-600 cursor-pointer hover:bg-slate-50">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => setExpReceipt(e.target.files?.[0] || null)}
+                />
+                {expReceipt ? expReceipt.name : "Lampirkan Foto Nota"}
+              </label>
+              <button
+                type="submit"
+                disabled={savingExpense}
+                className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold"
+              >
+                {savingExpense
+                  ? "Menyimpan..."
+                  : editingExpenseId
+                  ? "Simpan Perubahan"
+                  : "Simpan Catatan"}
+              </button>
+            </form>
+
+            <div className="space-y-2 pt-2">
+              {expenses.map((item) => (
                 <div
-                  key={w.id}
-                  className="text-xs border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 bg-slate-50"
+                  key={item.id}
+                  className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2"
                 >
-                  <div>
-                    <p className="font-semibold text-slate-800">
-                      {w.worker_name} ({w.role}) • {w.attendance}
-                    </p>
+                  <div className="min-w-0">
                     <p className="text-[11px] text-slate-500">
-                      {w.date} {w.notes ? `• ${w.notes}` : ""}
+                      {item.category} • {item.date} • {item.vendor}
                     </p>
-                  </div>
-                  {Number(w.kasbon) > 0 && (
-                    <span className="font-bold text-rose-700 shrink-0">
-                      {formatRupiah(w.kasbon)}
+                    <p className="text-sm font-medium text-slate-900">
+                      {item.description}
+                    </p>
+                    <span
+                      className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 ${
+                        item.approval_status === "ACC Direktur"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : item.approval_status === "Menunggu ACC"
+                          ? "bg-amber-100 text-amber-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {item.approval_status || "Otomatis"}
+                      {item.is_locked ? " • Terkunci" : ""}
                     </span>
-                  )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {item.receipt_url && (
+                      <a
+                        href={item.receipt_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        Nota
+                      </a>
+                    )}
+                    <span className="text-sm font-bold text-slate-900">
+                      {formatRupiah(item.amount)}
+                    </span>
+                    {(!item.is_locked || isDirector) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleEditExpense(item)}
+                          className="text-amber-600"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExpense(item)}
+                          className="text-rose-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-blue-600" /> Catat Pekerjaan Tambah
-            / Kurang (CCO)
-          </h2>
-          <form onSubmit={handleAddCco} className="space-y-2.5">
-            <input
-              type="text"
-              placeholder="Contoh: Tambah 2 titik stopkontak kasir"
-              value={ccoDesc}
-              onChange={(e) => setCcoDesc(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-            />
-            <input
-              type="number"
-              placeholder="Estimasi Biaya (Rp)"
-              value={ccoAmount}
-              onChange={(e) => setCcoAmount(e.target.value)}
-              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={savingCco}
-              className="w-full bg-blue-600 text-white rounded-xl py-2.5 text-sm font-semibold"
-            >
-              {savingCco ? "Menyimpan..." : "Tambah CCO"}
-            </button>
-          </form>
-        </div>
+        {adminTab === "kendala" && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-500" /> Laporan
+              Kendala (Issue Log)
+            </h2>
+            <form onSubmit={handleAddIssueLog} className="space-y-2.5">
+              <select
+                value={issueCat}
+                onChange={(e) => setIssueCat(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+              >
+                <option value="Kendala Cuaca">Kendala Cuaca / Hujan</option>
+                <option value="Material Kosong">Material Kosong di Toko</option>
+                <option value="Revisi Owner">Revisi dari Owner</option>
+                <option value="Lainnya">Kendala Teknis Lainnya</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Detail kendala di lapangan"
+                value={issueDesc}
+                onChange={(e) => setIssueDesc(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+              <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-2 text-center text-xs text-slate-600 cursor-pointer">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => setIssuePhoto(e.target.files?.[0] || null)}
+                />
+                {issuePhoto ? issuePhoto.name : "Foto Bukti Kendala (opsional)"}
+              </label>
+              <button
+                type="submit"
+                disabled={savingIssue}
+                className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl py-2 text-sm font-bold"
+              >
+                {savingIssue ? "Menyimpan..." : "Catat Kendala"}
+              </button>
+            </form>
+            {issueLogs.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {issueLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="text-xs border border-slate-200 rounded-xl p-2.5 bg-slate-50"
+                  >
+                    <p className="font-semibold text-slate-800">
+                      {log.category} • {log.date}
+                    </p>
+                    <p className="text-slate-600">{log.description}</p>
+                    {log.photo_url && (
+                      <a
+                        href={log.photo_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-600 font-semibold hover:underline"
+                      >
+                        Lihat Foto ↗
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {adminTab === "tukang" && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <HardHat className="w-4 h-4 text-slate-700 shrink-0" /> Absensi
+                & Kasbon
+              </h2>
+              <span className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                Kasbon: {formatRupiah(totalKasbon)}
+              </span>
+            </div>
+            <form onSubmit={handleAddWorkerLog} className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Nama tukang"
+                  value={workerName}
+                  onChange={(e) => setWorkerName(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                />
+                <select
+                  value={workerRole}
+                  onChange={(e) => setWorkerRole(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+                >
+                  <option value="Mandor">Mandor</option>
+                  <option value="Tukang">Tukang</option>
+                  <option value="Kenek">Kenek</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={workerAttendance}
+                  onChange={(e) => setWorkerAttendance(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+                >
+                  <option value="Hadir">Hadir</option>
+                  <option value="Setengah Hari">Setengah Hari</option>
+                  <option value="Lembur">Lembur</option>
+                  <option value="Izin">Izin / Absen</option>
+                </select>
+                <input
+                  type="number"
+                  placeholder="Kasbon (Rp)"
+                  value={workerKasbon}
+                  onChange={(e) => setWorkerKasbon(e.target.value)}
+                  className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Catatan singkat (opsional)"
+                value={workerNotes}
+                onChange={(e) => setWorkerNotes(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={savingWorker}
+                className="w-full bg-slate-800 hover:bg-slate-700 text-white rounded-xl py-2 text-sm font-semibold"
+              >
+                {savingWorker ? "Menyimpan..." : "Simpan Absensi"}
+              </button>
+            </form>
+            {workerLogs.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {workerLogs.map((w) => (
+                  <div
+                    key={w.id}
+                    className="text-xs border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 bg-slate-50"
+                  >
+                    <div>
+                      <p className="font-semibold text-slate-800">
+                        {w.worker_name} ({w.role}) • {w.attendance}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {w.date} {w.notes ? `• ${w.notes}` : ""}
+                      </p>
+                    </div>
+                    {Number(w.kasbon) > 0 && (
+                      <span className="font-bold text-rose-700 shrink-0">
+                        {formatRupiah(w.kasbon)}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {adminTab === "cco" && (
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-blue-600" /> Catat Tambah /
+              Kurang (CCO)
+            </h2>
+            <form onSubmit={handleAddCco} className="space-y-2.5">
+              <input
+                type="text"
+                placeholder="Contoh: Tambah 2 titik stopkontak"
+                value={ccoDesc}
+                onChange={(e) => setCcoDesc(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
+              />
+              <input
+                type="number"
+                placeholder="Estimasi Biaya (Rp)"
+                value={ccoAmount}
+                onChange={(e) => setCcoAmount(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={savingCco}
+                className="w-full bg-blue-600 text-white rounded-xl py-2.5 text-sm font-semibold"
+              >
+                {savingCco ? "Menyimpan..." : "Tambah CCO"}
+              </button>
+            </form>
+          </div>
+        )}
       </main>
     </div>
   );
