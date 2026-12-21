@@ -3,15 +3,20 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import {
+  AlertTriangle,
   Bell,
   Building2,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Download,
   ExternalLink,
   FileText,
+  FolderOpen,
   FolderPlus,
+  HardHat,
+  Landmark,
   Lock,
   LogOut,
   MessageCircle,
@@ -19,6 +24,7 @@ import {
   Plus,
   Receipt,
   Save,
+  ShieldCheck,
   Trash2,
   TrendingUp,
   Upload,
@@ -36,7 +42,7 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const DEFAULT_PROJECT_ID = "PRJ-2026-002";
 const DIRECTOR_EMAIL = "millatirekayasautama@gmail.com";
-const ADMIN_EMAIL = "adminmillatirekayasautama@gmail.com";
+const COMPANY_WA = "6281554974033";
 
 const STAGE_OPTIONS = [
   "Tahap 1 - Persiapan & Pengukuran",
@@ -129,6 +135,11 @@ export default function MRU_ICEMS_App() {
   const [selectedProjectId, setSelectedProjectId] =
     useState(DEFAULT_PROJECT_ID);
 
+  // Client PIN gate
+  const [pinInput, setPinInput] = useState("");
+  const [pinUnlocked, setPinUnlocked] = useState(false);
+  const [showFullBank, setShowFullBank] = useState(false);
+
   // Modal Tambah Proyek Baru
   const [showNewProjectModal, setShowNewProjectModal] = useState(false);
   const [newProjId, setNewProjId] = useState("");
@@ -154,18 +165,46 @@ export default function MRU_ICEMS_App() {
     termin_2_proof_url: null,
     termin_3_proof_url: null,
     retention_proof_url: null,
+    client_pin: "",
+    address: "",
+    start_date: "",
+    target_end_date: "",
+    bank_name: "",
+    bank_account_number: "",
+    bank_account_name: "",
+    approval_threshold: 2000000,
+    spk_url: "",
+    rab_url: "",
+    drawing_url: "",
+    bast_url: "",
   });
+
   const [expenses, setExpenses] = useState([]);
   const [photos, setPhotos] = useState([]);
   const [ccoItems, setCcoItems] = useState([]);
+  const [issueLogs, setIssueLogs] = useState([]);
+  const [workerLogs, setWorkerLogs] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [showCancelledCco, setShowCancelledCco] = useState(false);
+  const [showDocsConfig, setShowDocsConfig] = useState(false);
 
   // Director form states
   const [rapInput, setRapInput] = useState("69000000");
   const [planInput, setPlanInput] = useState("0");
   const [actualInput, setActualInput] = useState("0");
   const [statusInput, setStatusInput] = useState("Berjalan");
+  const [clientPinInput, setClientPinInput] = useState("");
+  const [addressInput, setAddressInput] = useState("");
+  const [startDateInput, setStartDateInput] = useState("");
+  const [targetEndDateInput, setTargetEndDateInput] = useState("");
+  const [bankNameInput, setBankNameInput] = useState("");
+  const [bankAccNumInput, setBankAccNumInput] = useState("");
+  const [bankAccNameInput, setBankAccNameInput] = useState("");
+  const [thresholdInput, setThresholdInput] = useState("2000000");
+  const [spkUrlInput, setSpkUrlInput] = useState("");
+  const [rabUrlInput, setRabUrlInput] = useState("");
+  const [drawingUrlInput, setDrawingUrlInput] = useState("");
+  const [bastUrlInput, setBastUrlInput] = useState("");
   const [savingSettings, setSavingSettings] = useState(false);
   const [uploadingProofField, setUploadingProofField] = useState(null);
 
@@ -190,13 +229,25 @@ export default function MRU_ICEMS_App() {
   const [savingCco, setSavingCco] = useState(false);
   const [updatingCcoId, setUpdatingCcoId] = useState(null);
 
+  // Issue Log states (Admin)
+  const [issueCat, setIssueCat] = useState("Kendala Cuaca");
+  const [issueDesc, setIssueDesc] = useState("");
+  const [issuePhoto, setIssuePhoto] = useState(null);
+  const [savingIssue, setSavingIssue] = useState(false);
+
+  // Worker Log states (Admin)
+  const [workerName, setWorkerName] = useState("");
+  const [workerRole, setWorkerRole] = useState("Tukang");
+  const [workerAttendance, setWorkerAttendance] = useState("Hadir");
+  const [workerKasbon, setWorkerKasbon] = useState("");
+  const [workerNotes, setWorkerNotes] = useState("");
+  const [savingWorker, setSavingWorker] = useState(false);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const urlProjId = params.get("id");
-      if (urlProjId) {
-        setSelectedProjectId(urlProjId);
-      }
+      if (urlProjId) setSelectedProjectId(urlProjId);
       if (params.get("view") === "client") {
         setViewMode("client");
       } else if (params.get("view") === "login") {
@@ -247,7 +298,7 @@ export default function MRU_ICEMS_App() {
   const loadProjectsList = async () => {
     const { data, error } = await supabase
       .from("projects")
-      .select("id, name")
+      .select("id, name, rab_contract, status, actual_progress")
       .order("id", { ascending: false });
     if (!error && data && data.length > 0) {
       setProjectsList(data);
@@ -261,39 +312,65 @@ export default function MRU_ICEMS_App() {
     try {
       await loadProjectsList();
 
-      const [projRes, expRes, photoRes, ccoRes] = await Promise.all([
-        supabase
-          .from("projects")
-          .select("*")
-          .eq("id", targetProjectId)
-          .maybeSingle(),
-        supabase
-          .from("expenses")
-          .select("*")
-          .eq("project_id", targetProjectId)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("progress_photos")
-          .select("*")
-          .eq("project_id", targetProjectId)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("cco_items")
-          .select("*")
-          .eq("project_id", targetProjectId)
-          .order("created_at", { ascending: false }),
-      ]);
+      const [projRes, expRes, photoRes, ccoRes, issueRes, workerRes] =
+        await Promise.all([
+          supabase
+            .from("projects")
+            .select("*")
+            .eq("id", targetProjectId)
+            .maybeSingle(),
+          supabase
+            .from("expenses")
+            .select("*")
+            .eq("project_id", targetProjectId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("progress_photos")
+            .select("*")
+            .eq("project_id", targetProjectId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("cco_items")
+            .select("*")
+            .eq("project_id", targetProjectId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("issue_logs")
+            .select("*")
+            .eq("project_id", targetProjectId)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("worker_logs")
+            .select("*")
+            .eq("project_id", targetProjectId)
+            .order("created_at", { ascending: false }),
+        ]);
 
       if (projRes.data) {
-        setProject((prev) => ({ ...prev, ...projRes.data }));
-        setRapInput(String(projRes.data.rap_internal ?? 0));
-        setPlanInput(String(projRes.data.plan_progress ?? 0));
-        setActualInput(String(projRes.data.actual_progress ?? 0));
-        setStatusInput(projRes.data.status || "Berjalan");
+        const d = projRes.data;
+        setProject((prev) => ({ ...prev, ...d }));
+        setRapInput(String(d.rap_internal ?? 0));
+        setPlanInput(String(d.plan_progress ?? 0));
+        setActualInput(String(d.actual_progress ?? 0));
+        setStatusInput(d.status || "Berjalan");
+        setClientPinInput(d.client_pin || "");
+        setAddressInput(d.address || "");
+        setStartDateInput(d.start_date || "");
+        setTargetEndDateInput(d.target_end_date || "");
+        setBankNameInput(d.bank_name || "");
+        setBankAccNumInput(d.bank_account_number || "");
+        setBankAccNameInput(d.bank_account_name || "");
+        setThresholdInput(String(d.approval_threshold ?? 2000000));
+        setSpkUrlInput(d.spk_url || "");
+        setRabUrlInput(d.rab_url || "");
+        setDrawingUrlInput(d.drawing_url || "");
+        setBastUrlInput(d.bast_url || "");
       }
       setExpenses(!expRes.error && expRes.data ? expRes.data : []);
       setPhotos(!photoRes.error && photoRes.data ? photoRes.data : []);
       setCcoItems(!ccoRes.error && ccoRes.data ? ccoRes.data : []);
+      setIssueLogs(!issueRes.error && issueRes.data ? issueRes.data : []);
+      setWorkerLogs(!workerRes.error && workerRes.data ? workerRes.data : []);
     } catch (err) {
       console.error("Gagal memuat data:", err);
     } finally {
@@ -302,12 +379,14 @@ export default function MRU_ICEMS_App() {
   };
 
   useEffect(() => {
+    setPinUnlocked(false);
+    setPinInput("");
+    setShowFullBank(false);
     loadAllData(selectedProjectId);
   }, [session, selectedProjectId]);
 
   const openNewProjectModal = () => {
-    const suggestedId = generateNextProjectId(projectsList);
-    setNewProjId(suggestedId);
+    setNewProjId(generateNextProjectId(projectsList));
     setNewProjName("");
     setNewProjRab("");
     setNewProjRap("");
@@ -318,22 +397,18 @@ export default function MRU_ICEMS_App() {
     e.preventDefault();
     const idClean = newProjId.trim().toUpperCase();
     const nameClean = newProjName.trim();
-    const rabVal = Number(newProjRab) || 0;
-    const rapVal = Number(newProjRap) || 0;
-
     if (!idClean || !nameClean) {
       alert("ID Proyek dan Nama Proyek wajib diisi.");
       return;
     }
-
     setCreatingProject(true);
     try {
       const { error } = await supabase.from("projects").insert([
         {
           id: idClean,
           name: nameClean,
-          rab_contract: rabVal,
-          rap_internal: rapVal,
+          rab_contract: Number(newProjRab) || 0,
+          rap_internal: Number(newProjRap) || 0,
           plan_progress: 0,
           actual_progress: 0,
           status: "Berjalan",
@@ -341,11 +416,10 @@ export default function MRU_ICEMS_App() {
           termin_2_status: "Belum",
           termin_3_status: "Belum",
           retention_status: "Garansi",
+          approval_threshold: 2000000,
         },
       ]);
-
       if (error) throw error;
-
       setShowNewProjectModal(false);
       await loadProjectsList();
       setSelectedProjectId(idClean);
@@ -358,8 +432,15 @@ export default function MRU_ICEMS_App() {
   };
 
   const totalExpenses = useMemo(
-    () => expenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+    () =>
+      expenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
     [expenses]
+  );
+
+  const totalKasbon = useMemo(
+    () =>
+      workerLogs.reduce((sum, w) => sum + (Number(w.kasbon) || 0), 0),
+    [workerLogs]
   );
 
   const sisaRap = useMemo(
@@ -372,6 +453,32 @@ export default function MRU_ICEMS_App() {
       (Number(project.rab_contract) || 0) - (Number(project.rap_internal) || 0),
     [project.rab_contract, project.rap_internal]
   );
+
+  const progressDeviation = useMemo(
+    () =>
+      (Number(project.actual_progress) || 0) -
+      (Number(project.plan_progress) || 0),
+    [project.actual_progress, project.plan_progress]
+  );
+
+  // Deteksi pecah nota (akumulasi belanja per tanggal + vendor melewati batas approval)
+  const splitInvoiceAlerts = useMemo(() => {
+    const threshold = Number(project.approval_threshold) || 2000000;
+    const grouped = {};
+    expenses.forEach((e) => {
+      const v = (e.vendor || "").trim().toLowerCase();
+      if (!v) return;
+      const key = `${e.date || ""}__${v}`;
+      if (!grouped[key]) {
+        grouped[key] = { date: e.date, vendor: e.vendor, total: 0, count: 0 };
+      }
+      grouped[key].total += Number(e.amount) || 0;
+      grouped[key].count += 1;
+    });
+    return Object.values(grouped).filter(
+      (g) => g.count >= 2 && g.total >= threshold
+    );
+  }, [expenses, project.approval_threshold]);
 
   const activeCcoItems = useMemo(
     () =>
@@ -400,9 +507,7 @@ export default function MRU_ICEMS_App() {
     const rab = Number(project.rab_contract) || 0;
     const progress = Number(project.actual_progress) || 0;
 
-    if (progress >= 100 && project.termin_3_status === "Lunas") {
-      return null;
-    }
+    if (progress >= 100 && project.termin_3_status === "Lunas") return null;
 
     if (progress >= 95 && project.termin_3_status !== "Lunas") {
       return {
@@ -412,11 +517,7 @@ export default function MRU_ICEMS_App() {
       };
     }
 
-    if (
-      progress >= 35 &&
-      progress < 95 &&
-      project.termin_2_status !== "Lunas"
-    ) {
+    if (progress >= 35 && progress < 95 && project.termin_2_status !== "Lunas") {
       return {
         title: "Pengingat Pembayaran Termin II (40%)",
         amount: Math.round(rab * 0.4),
@@ -443,9 +544,7 @@ export default function MRU_ICEMS_App() {
       email: email.trim(),
       password,
     });
-    if (error) {
-      setLoginError(error.message || "Email atau password salah.");
-    }
+    if (error) setLoginError(error.message || "Email atau password salah.");
   };
 
   const handleLogout = async () => {
@@ -497,7 +596,6 @@ export default function MRU_ICEMS_App() {
       const { error: uploadError } = await supabase.storage
         .from("mru-uploads")
         .upload(fileName, compressed, { contentType: "image/jpeg" });
-
       if (uploadError) throw uploadError;
 
       const { data: urlData } = supabase.storage
@@ -516,7 +614,6 @@ export default function MRU_ICEMS_App() {
             image_url: publicUrl,
           },
         ]);
-
       if (insertError) throw insertError;
 
       setPhotoFile(null);
@@ -546,7 +643,8 @@ export default function MRU_ICEMS_App() {
 
   const handleSaveExpense = async (e) => {
     e.preventDefault();
-    if (!expAmount || Number(expAmount) <= 0) {
+    const amountNum = Number(expAmount) || 0;
+    if (amountNum <= 0) {
       alert("Masukkan nominal pengeluaran yang valid.");
       return;
     }
@@ -566,12 +664,19 @@ export default function MRU_ICEMS_App() {
         receiptUrl = urlData?.publicUrl || null;
       }
 
+      const threshold = Number(project.approval_threshold) || 2000000;
+      const autoApproval = isDirector
+        ? "ACC Direktur"
+        : amountNum >= threshold
+        ? "Menunggu ACC"
+        : "Otomatis";
+
       if (editingExpenseId) {
         const updatePayload = {
           category: expCategory,
           vendor: expVendor.trim(),
           description: expDesc.trim(),
-          amount: Number(expAmount),
+          amount: amountNum,
         };
         if (receiptUrl) updatePayload.receipt_url = receiptUrl;
 
@@ -589,8 +694,10 @@ export default function MRU_ICEMS_App() {
             category: expCategory,
             vendor: expVendor.trim(),
             description: expDesc.trim(),
-            amount: Number(expAmount),
+            amount: amountNum,
             receipt_url: receiptUrl,
+            approval_status: autoApproval,
+            is_locked: isDirector,
           },
         ]);
         if (error) throw error;
@@ -609,7 +716,24 @@ export default function MRU_ICEMS_App() {
     }
   };
 
+  const handleApproveExpense = async (item) => {
+    try {
+      const { error } = await supabase
+        .from("expenses")
+        .update({ approval_status: "ACC Direktur", is_locked: true })
+        .eq("id", item.id);
+      if (error) throw error;
+      await loadAllData(selectedProjectId);
+    } catch (err) {
+      alert("Gagal menyetujui pengeluaran: " + (err.message || err));
+    }
+  };
+
   const handleEditExpense = (item) => {
+    if (item.is_locked && !isDirector) {
+      alert("Transaksi ini sudah di-ACC & dikunci oleh Direktur.");
+      return;
+    }
     setEditingExpenseId(item.id);
     setExpCategory(item.category || "Material");
     setExpVendor(item.vendor || "");
@@ -618,14 +742,98 @@ export default function MRU_ICEMS_App() {
     window.scrollTo({ top: 300, behavior: "smooth" });
   };
 
-  const handleDeleteExpense = async (id) => {
+  const handleDeleteExpense = async (item) => {
+    if (item.is_locked && !isDirector) {
+      alert("Transaksi ini sudah di-ACC & dikunci oleh Direktur.");
+      return;
+    }
     if (!confirm("Hapus catatan pengeluaran ini?")) return;
     try {
-      const { error } = await supabase.from("expenses").delete().eq("id", id);
+      const { error } = await supabase
+        .from("expenses")
+        .delete()
+        .eq("id", item.id);
       if (error) throw error;
       await loadAllData(selectedProjectId);
     } catch (err) {
       alert("Gagal menghapus pengeluaran: " + (err.message || err));
+    }
+  };
+
+  const handleAddIssueLog = async (e) => {
+    e.preventDefault();
+    if (!issueDesc.trim()) {
+      alert("Tuliskan keterangan kendala lapangan.");
+      return;
+    }
+    setSavingIssue(true);
+    try {
+      let photoUrl = null;
+      if (issuePhoto) {
+        const compressed = await compressImage(issuePhoto, 1000, 0.72);
+        const fileName = `issues/${selectedProjectId}_${Date.now()}.jpg`;
+        const { error: upErr } = await supabase.storage
+          .from("mru-uploads")
+          .upload(fileName, compressed, { contentType: "image/jpeg" });
+        if (upErr) throw upErr;
+        const { data: urlData } = supabase.storage
+          .from("mru-uploads")
+          .getPublicUrl(fileName);
+        photoUrl = urlData?.publicUrl || null;
+      }
+
+      const { error } = await supabase.from("issue_logs").insert([
+        {
+          project_id: selectedProjectId,
+          date: formatShortDate(),
+          category: issueCat,
+          description: issueDesc.trim(),
+          photo_url: photoUrl,
+        },
+      ]);
+      if (error) throw error;
+
+      setIssueDesc("");
+      setIssuePhoto(null);
+      await loadAllData(selectedProjectId);
+      alert("Laporan kendala berhasil dicatat!");
+    } catch (err) {
+      alert("Gagal mencatat kendala: " + (err.message || err));
+    } finally {
+      setSavingIssue(false);
+    }
+  };
+
+  const handleAddWorkerLog = async (e) => {
+    e.preventDefault();
+    if (!workerName.trim()) {
+      alert("Nama tukang / kenek wajib diisi.");
+      return;
+    }
+    setSavingWorker(true);
+    try {
+      const { error } = await supabase.from("worker_logs").insert([
+        {
+          project_id: selectedProjectId,
+          date: formatShortDate(),
+          worker_name: workerName.trim(),
+          role: workerRole,
+          attendance: workerAttendance,
+          kasbon: Number(workerKasbon) || 0,
+          notes: workerNotes.trim(),
+        },
+      ]);
+      if (error) throw error;
+
+      setWorkerName("");
+      setWorkerKasbon("");
+      setWorkerNotes("");
+      await loadAllData(selectedProjectId);
+      alert("Absensi & kasbon tukang berhasil disimpan!");
+    } catch (err) {
+      alert("Gagal menyimpan absensi: " + (err.message || err));
+    } finally {
+      setSavingWorker(false);
     }
   };
 
@@ -660,10 +868,7 @@ export default function MRU_ICEMS_App() {
   };
 
   const handleUpdateCcoStatus = async (item, newStatus) => {
-    if (!item?.id) {
-      alert("ID item CCO tidak ditemukan.");
-      return;
-    }
+    if (!item?.id) return;
     setUpdatingCcoId(item.id);
     try {
       const amount = Number(item.amount) || 0;
@@ -690,12 +895,10 @@ export default function MRU_ICEMS_App() {
       if (delta !== 0) {
         nextRab = Math.max(0, nextRab + delta);
         nextRap = Math.max(0, nextRap + delta);
-
         const { error: projErr } = await supabase
           .from("projects")
           .update({ rab_contract: nextRab, rap_internal: nextRap })
           .eq("id", selectedProjectId);
-
         if (projErr) throw projErr;
       }
 
@@ -740,6 +943,18 @@ export default function MRU_ICEMS_App() {
         plan_progress: Number(planInput) || 0,
         actual_progress: newActual,
         status: statusInput,
+        client_pin: clientPinInput.trim(),
+        address: addressInput.trim(),
+        start_date: startDateInput.trim(),
+        target_end_date: targetEndDateInput.trim(),
+        bank_name: bankNameInput.trim(),
+        bank_account_number: bankAccNumInput.trim(),
+        bank_account_name: bankAccNameInput.trim(),
+        approval_threshold: Number(thresholdInput) || 2000000,
+        spk_url: spkUrlInput.trim(),
+        rab_url: rabUrlInput.trim(),
+        drawing_url: drawingUrlInput.trim(),
+        bast_url: bastUrlInput.trim(),
       };
 
       let autoAlertMsg = "";
@@ -750,7 +965,7 @@ export default function MRU_ICEMS_App() {
         updatePayload.termin_3_status = "Lunas";
         updatePayload.status = "Selesai — Masa Pemeliharaan (Retensi 5%)";
         autoAlertMsg =
-          "\n\n✅ Otomatis: Progres 100% — Termin I, II, III diset LUNAS & Status Proyek menjadi Masa Pemeliharaan (Retensi 5%).";
+          "\n\n✅ Otomatis: Progres 100% — Termin I, II, III diset LUNAS & Status menjadi Masa Pemeliharaan.";
       } else if (newActual >= 95) {
         updatePayload.termin_1_status = "Lunas";
         updatePayload.termin_2_status = "Lunas";
@@ -759,7 +974,7 @@ export default function MRU_ICEMS_App() {
         }
         updatePayload.status = "Finishing — Menunggu Termin III (15%)";
         autoAlertMsg =
-          "\n\n🔔 Otomatis: Progres ≥ 95% — Termin I & II diset LUNAS, Termin III menjadi MENUNGGU, dan Status Proyek menjadi Finishing.";
+          "\n\n🔔 Otomatis: Progres ≥ 95% — Termin I & II LUNAS, Termin III MENUNGGU.";
       } else if (newActual >= 35) {
         updatePayload.termin_1_status = "Lunas";
         if (project.termin_2_status !== "Lunas") {
@@ -769,7 +984,7 @@ export default function MRU_ICEMS_App() {
           updatePayload.status = "Berjalan";
         }
         autoAlertMsg =
-          "\n\n🔔 Otomatis: Progres ≥ 35% — Termin I diset LUNAS, Termin II menjadi MENUNGGU, dan Status Proyek otomatis diperbarui.";
+          "\n\n🔔 Otomatis: Progres ≥ 35% — Termin I LUNAS, Termin II MENUNGGU.";
       } else if (newActual === 0) {
         updatePayload.termin_1_status = "Menunggu";
         updatePayload.termin_2_status = "Belum";
@@ -777,14 +992,7 @@ export default function MRU_ICEMS_App() {
         updatePayload.retention_status = "Garansi";
         updatePayload.status = "Berjalan";
         autoAlertMsg =
-          "\n\n🔄 Otomatis: Progres di-reset ke 0% — Termin I menjadi MENUNGGU, Termin II & III menjadi BELUM.";
-      } else if (newActual > 0) {
-        if (
-          !statusInput ||
-          statusInput.toLowerCase().includes("menunggu termin i")
-        ) {
-          updatePayload.status = "Berjalan";
-        }
+          "\n\n🔄 Otomatis: Progres di-reset ke 0% — Termin I MENUNGGU, Termin II & III BELUM.";
       }
 
       const { error } = await supabase
@@ -794,7 +1002,7 @@ export default function MRU_ICEMS_App() {
 
       if (error) throw error;
       await loadAllData(selectedProjectId);
-      alert("Pengaturan proyek berhasil disimpan!" + autoAlertMsg);
+      alert("Pengaturan proyek v3.0 berhasil disimpan!" + autoAlertMsg);
     } catch (err) {
       alert("Gagal menyimpan pengaturan: " + (err.message || err));
     } finally {
@@ -813,14 +1021,15 @@ export default function MRU_ICEMS_App() {
     const alertInfo = activePaymentAlert;
 
     let text = `Halo Bapak/Ibu, berikut update terbaru proyek *${project.name}* (${selectedProjectId}):\n\n• Realisasi Progres: *${progress}%*\n• Status: *${project.status || "Berjalan"}*\n`;
-
+    if (project.client_pin) {
+      text += `• PIN Akses Portal: *${project.client_pin}*\n`;
+    }
     if (alertInfo) {
       text += `\n🔔 *${alertInfo.title}*\nNominal: *${formatRupiah(
         alertInfo.amount
       )}*\n${alertInfo.message}\n`;
     }
-
-    text += `\nCek dokumentasi foto progres & bukti pembayaran secara real-time di Portal Klien:\n${portalUrl}\n\nTerima kasih.\n*CV Millati Rekayasa Utama*`;
+    text += `\nCek dokumentasi progres & bukti pembayaran di Portal Klien:\n${portalUrl}\n\nTerima kasih.\n*CV Millati Rekayasa Utama*`;
 
     window.open(
       `https://wa.me/?text=${encodeURIComponent(text)}`,
@@ -855,6 +1064,7 @@ export default function MRU_ICEMS_App() {
       "Toko / Tukang",
       "Rincian",
       "Nominal (Rp)",
+      "Status Approval",
       "Link Nota",
     ];
     const rows = expenses.map((e) => [
@@ -863,11 +1073,12 @@ export default function MRU_ICEMS_App() {
       `"${(e.vendor || "").replace(/"/g, '""')}"`,
       `"${(e.description || "").replace(/"/g, '""')}"`,
       Number(e.amount) || 0,
+      e.approval_status || "Otomatis",
       e.receipt_url || "",
     ]);
     const csvContent =
       [headers.join(","), ...rows.map((r) => r.join(","))].join("\n") +
-      `\n,,,TOTAL BELANJA,${totalExpenses},`;
+      `\n,,,TOTAL BELANJA,${totalExpenses},,`;
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -880,7 +1091,7 @@ export default function MRU_ICEMS_App() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
-        Memuat MRU ICEMS...
+        Memuat MRU ICEMS v3.0...
       </div>
     );
   }
@@ -895,7 +1106,9 @@ export default function MRU_ICEMS_App() {
               <Building2 className="w-6 h-6" />
             </div>
             <div>
-              <h1 className="font-bold text-slate-900 text-lg">MRU ICEMS</h1>
+              <h1 className="font-bold text-slate-900 text-lg">
+                MRU ICEMS v3.0
+              </h1>
               <p className="text-xs text-slate-500">Login Panel Internal</p>
             </div>
           </div>
@@ -944,32 +1157,93 @@ export default function MRU_ICEMS_App() {
 
   // CLIENT PORTAL
   if (viewMode === "client" || !session) {
+    const requiresPin =
+      !session && project.client_pin && project.client_pin.trim() !== "";
+    if (requiresPin && !pinUnlocked) {
+      return (
+        <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <h1 className="font-bold text-slate-900 text-base">
+                  Portal Klien Terproteksi
+                </h1>
+                <p className="text-xs text-slate-500">{project.name}</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">
+              Masukkan PIN proyek yang dikirim oleh tim{" "}
+              <strong>CV Millati Rekayasa Utama</strong> untuk melihat progres
+              dan status pembayaran.
+            </p>
+            <input
+              type="password"
+              inputMode="numeric"
+              placeholder="PIN Proyek"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm text-center tracking-widest"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (pinInput.trim() === project.client_pin.trim()) {
+                  setPinUnlocked(true);
+                } else {
+                  alert("PIN salah. Silakan cek kembali pesan WA resmi.");
+                }
+              }}
+              className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-800"
+            >
+              Buka Portal Proyek
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    const maskedAccount = project.bank_account_number
+      ? `•••• •••• ${project.bank_account_number.slice(-4)}`
+      : "";
+
+    const docLinks = [
+      { label: "SPK / Kontrak Kerja", url: project.spk_url },
+      { label: "RAB Final", url: project.rab_url },
+      { label: "Gambar Kerja (2D/3D)", url: project.drawing_url },
+      { label: "BAST-1 / BAST-2", url: project.bast_url },
+    ].filter((d) => d.url);
+
     return (
       <div className="min-h-screen bg-slate-50 pb-12">
         <header className="bg-slate-900 text-white px-4 py-4 shadow">
           <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center shrink-0">
                 <Building2 className="w-6 h-6" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="font-bold text-base leading-tight">
                   MRU ICEMS — Portal Klien
                 </h1>
-                <p className="text-xs text-slate-300">{project.name}</p>
+                <p className="text-xs text-slate-300 truncate">
+                  {project.name}
+                </p>
               </div>
             </div>
             {session ? (
               <button
                 onClick={() => setViewMode(isDirector ? "director" : "admin")}
-                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium"
+                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium shrink-0"
               >
                 Panel Internal
               </button>
             ) : (
               <button
                 onClick={() => setViewMode("login")}
-                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1"
+                className="text-xs bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg font-medium flex items-center gap-1 shrink-0"
               >
                 <Lock className="w-3.5 h-3.5" /> Internal
               </button>
@@ -996,12 +1270,31 @@ export default function MRU_ICEMS_App() {
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-slate-500 font-medium">
-                Status Proyek
+                Status Proyek ({selectedProjectId})
               </span>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-right">
                 {project.status || "Berjalan"}
               </span>
             </div>
+
+            {(project.address ||
+              project.start_date ||
+              project.target_end_date) && (
+              <div className="text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5 space-y-0.5">
+                {project.address && (
+                  <p>
+                    <strong>Lokasi:</strong> {project.address}
+                  </p>
+                )}
+                {(project.start_date || project.target_end_date) && (
+                  <p>
+                    <strong>Jadwal:</strong> {project.start_date || "-"} s.d.{" "}
+                    {project.target_end_date || "-"}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-slate-50 rounded-xl p-3">
                 <p className="text-xs text-slate-500">Rencana Progres</p>
@@ -1016,6 +1309,18 @@ export default function MRU_ICEMS_App() {
                 </p>
               </div>
             </div>
+
+            <a
+              href={`https://wa.me/${COMPANY_WA}?text=${encodeURIComponent(
+                `Halo CV Millati Rekayasa Utama, saya ingin menanyakan update proyek ${project.name} (${selectedProjectId}).`
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl py-2.5 text-xs font-semibold flex items-center justify-center gap-1.5"
+            >
+              <MessageCircle className="w-4 h-4" /> Hubungi WA Resmi CV Millati
+              Rekayasa Utama
+            </a>
           </div>
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
@@ -1090,7 +1395,63 @@ export default function MRU_ICEMS_App() {
                 </div>
               </div>
             ))}
+
+            {project.bank_account_number && (
+              <div className="mt-3 pt-3 border-t border-slate-100 bg-slate-50 rounded-xl p-3 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Landmark className="w-3.5 h-3.5 text-amber-600" /> Rekening
+                    Resmi Pembayaran
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFullBank((v) => !v)}
+                    className="text-[11px] font-semibold text-blue-600 hover:underline"
+                  >
+                    {showFullBank ? "Sembunyikan" : "Tampilkan Penuh"}
+                  </button>
+                </div>
+                <p className="text-xs text-slate-700">
+                  {project.bank_name || "Bank"} •{" "}
+                  <strong className="tracking-wide">
+                    {showFullBank ? project.bank_account_number : maskedAccount}
+                  </strong>
+                </p>
+                {project.bank_account_name && (
+                  <p className="text-[11px] text-slate-500">
+                    a.n. {project.bank_account_name}
+                  </p>
+                )}
+                <p className="text-[10px] text-slate-400">
+                  Hati-hati penipuan. Pembayaran hanya sah ke rekening resmi di
+                  atas.
+                </p>
+              </div>
+            )}
           </div>
+
+          {docLinks.length > 0 && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
+              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                <FolderOpen className="w-4 h-4 text-blue-600" /> Dokumen Resmi
+                Proyek
+              </h2>
+              <div className="space-y-1.5">
+                {docLinks.map((d, i) => (
+                  <a
+                    key={i}
+                    href={d.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-between text-xs font-semibold text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-3 py-2"
+                  >
+                    <span>{d.label}</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
@@ -1162,7 +1523,6 @@ export default function MRU_ICEMS_App() {
               <X className="w-5 h-5" />
             </button>
           </div>
-
           <form onSubmit={handleCreateNewProject} className="space-y-3">
             <div>
               <label className="text-xs font-semibold text-slate-600">
@@ -1173,7 +1533,6 @@ export default function MRU_ICEMS_App() {
                 required
                 value={newProjId}
                 onChange={(e) => setNewProjId(e.target.value)}
-                placeholder="PRJ-2026-003"
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1 uppercase"
               />
             </div>
@@ -1186,7 +1545,7 @@ export default function MRU_ICEMS_App() {
                 required
                 value={newProjName}
                 onChange={(e) => setNewProjName(e.target.value)}
-                placeholder="Contoh: Renovasi Rumah Bapak Budi Mojokerto"
+                placeholder="Renovasi Rumah Bapak Budi Mojokerto"
                 className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
               />
             </div>
@@ -1200,7 +1559,6 @@ export default function MRU_ICEMS_App() {
                   required
                   value={newProjRab}
                   onChange={(e) => setNewProjRab(e.target.value)}
-                  placeholder="100000000"
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
                 />
               </div>
@@ -1213,7 +1571,6 @@ export default function MRU_ICEMS_App() {
                   required
                   value={newProjRap}
                   onChange={(e) => setNewProjRap(e.target.value)}
-                  placeholder="80000000"
                   className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm mt-1"
                 />
               </div>
@@ -1222,14 +1579,14 @@ export default function MRU_ICEMS_App() {
               <button
                 type="button"
                 onClick={() => setShowNewProjectModal(false)}
-                className="flex-1 border border-slate-300 text-slate-700 rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-50"
+                className="flex-1 border border-slate-300 text-slate-700 rounded-xl py-2.5 text-sm font-semibold"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={creatingProject}
-                className="flex-1 bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-800 disabled:opacity-60"
+                className="flex-1 bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold"
               >
                 {creatingProject ? "Menyimpan..." : "Simpan Proyek"}
               </button>
@@ -1239,7 +1596,7 @@ export default function MRU_ICEMS_App() {
       </div>
     );
 
-  // INTERNAL PANEL HEADER + PEMILIH PROYEK
+  // INTERNAL HEADER
   const renderHeader = () => (
     <header className="bg-slate-900 text-white px-4 py-4 shadow sticky top-0 z-20">
       <div className="max-w-lg mx-auto space-y-3">
@@ -1249,7 +1606,7 @@ export default function MRU_ICEMS_App() {
           </div>
           <div className="min-w-0">
             <h1 className="font-bold text-base leading-tight">
-              MRU ICEMS — Panel Internal
+              MRU ICEMS v3.0 — Panel Internal
             </h1>
             <p className="text-xs text-slate-300 truncate">
               {isDirector ? "Direktur" : "Admin / Lapangan"} • {userEmail}
@@ -1257,7 +1614,6 @@ export default function MRU_ICEMS_App() {
           </div>
         </div>
 
-        {/* Selector Proyek + Tombol + Proyek Baru */}
         <div className="flex items-center gap-2">
           <select
             value={selectedProjectId}
@@ -1332,6 +1688,32 @@ export default function MRU_ICEMS_App() {
             </p>
           )}
 
+          {progressDeviation <= -10 && (
+            <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-2xl p-3 flex items-start gap-2 text-xs">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                <strong>Peringatan Deviasi Jadwal:</strong> Realisasi lapangan
+                tertinggal <strong>{Math.abs(progressDeviation)}%</strong> dari
+                rencana. Cek Issue Log Admin & absensi tukang.
+              </span>
+            </div>
+          )}
+
+          {splitInvoiceAlerts.length > 0 && (
+            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-3 space-y-1 text-xs">
+              <p className="font-bold flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4" /> Deteksi Akumulasi Nota
+                Harian (Audit)
+              </p>
+              {splitInvoiceAlerts.map((a, i) => (
+                <p key={i}>
+                  • {a.date} — <strong>{a.vendor}</strong> ({a.count} nota, total{" "}
+                  <strong>{formatRupiah(a.total)}</strong>)
+                </p>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3">
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -1365,15 +1747,21 @@ export default function MRU_ICEMS_App() {
                 {formatRupiah(totalExpenses)}
               </p>
               <p className="text-xs text-blue-600 mt-0.5">
-                Margin kotor rencana: {formatRupiah(plannedMargin)}
+                Margin kotor rencana: {formatRupiah(plannedMargin)} • Kasbon
+                tukang: {formatRupiah(totalKasbon)}
               </p>
             </div>
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600" /> Progres
+                & Deviasi
               </p>
               <p className="text-2xl font-bold text-emerald-600 mt-1">
                 {project.actual_progress || 0}% / {project.plan_progress || 0}%
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Deviasi: {progressDeviation >= 0 ? "+" : ""}
+                {progressDeviation}%
               </p>
             </div>
           </div>
@@ -1440,19 +1828,128 @@ export default function MRU_ICEMS_App() {
               </div>
             </div>
 
-            <div className="text-[11px] bg-blue-50 text-blue-800 border border-blue-200 rounded-xl p-2.5">
-              <strong>Otomatisasi Penuh Aktif:</strong> Saat Anda menyimpan{" "}
-              <strong>0%</strong>, semua termin otomatis di-reset. Saat{" "}
-              <strong>35%–94%</strong>, Termin I otomatis <em>Lunas</em> &
-              Termin II <em>Menunggu</em>. Saat <strong>≥ 95%</strong>, Termin I
-              & II <em>Lunas</em>, Termin III <em>Menunggu</em>, dan status
-              menjadi <em>Finishing</em>.
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowDocsConfig((v) => !v)}
+              className="w-full flex items-center justify-between text-xs font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
+            >
+              <span>
+                Keamanan PIN, Rekening Resmi & Arsip Dokumen Drive (v3.0)
+              </span>
+              {showDocsConfig ? (
+                <ChevronUp className="w-4 h-4" />
+              ) : (
+                <ChevronDown className="w-4 h-4" />
+              )}
+            </button>
+
+            {showDocsConfig && (
+              <div className="space-y-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[11px] text-slate-500">
+                      PIN Portal Klien (opsional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Misal: 1234"
+                      value={clientPinInput}
+                      onChange={(e) => setClientPinInput(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs mt-0.5 bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] text-slate-500">
+                      Batas Approval Admin (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      value={thresholdInput}
+                      onChange={(e) => setThresholdInput(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs mt-0.5 bg-white"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Alamat Lokasi Proyek"
+                  value={addressInput}
+                  onChange={(e) => setAddressInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Tgl Mulai (mis: 20/12/2026)"
+                    value={startDateInput}
+                    onChange={(e) => setStartDateInput(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Target Selesai"
+                    value={targetEndDateInput}
+                    onChange={(e) => setTargetEndDateInput(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nama Bank (mis: BCA / Mandiri)"
+                    value={bankNameInput}
+                    onChange={(e) => setBankNameInput(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nomor Rekening"
+                    value={bankAccNumInput}
+                    onChange={(e) => setBankAccNumInput(e.target.value)}
+                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                  />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Atas Nama Rekening"
+                  value={bankAccNameInput}
+                  onChange={(e) => setBankAccNameInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+                <input
+                  type="url"
+                  placeholder="Link Google Drive PDF SPK / Kontrak"
+                  value={spkUrlInput}
+                  onChange={(e) => setSpkUrlInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+                <input
+                  type="url"
+                  placeholder="Link Google Drive PDF RAB Final"
+                  value={rabUrlInput}
+                  onChange={(e) => setRabUrlInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+                <input
+                  type="url"
+                  placeholder="Link Google Drive Gambar Kerja 2D/3D"
+                  value={drawingUrlInput}
+                  onChange={(e) => setDrawingUrlInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+                <input
+                  type="url"
+                  placeholder="Link Google Drive BAST-1 / BAST-2"
+                  value={bastUrlInput}
+                  onChange={(e) => setBastUrlInput(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white"
+                />
+              </div>
+            )}
 
             <div className="space-y-2.5 pt-1">
               <p className="text-xs text-slate-500">
-                Status Pembayaran & Bukti Transfer Termin (langsung tampil ke
-                klien):
+                Status Pembayaran & Bukti Transfer Termin:
               </p>
               {[
                 {
@@ -1556,6 +2053,42 @@ export default function MRU_ICEMS_App() {
             </button>
           </div>
 
+          {/* Approval Belanja Menunggu ACC */}
+          {expenses.some((e) => e.approval_status === "Menunggu ACC") && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-amber-300 space-y-2.5">
+              <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-amber-600" /> Belanja
+                Menunggu ACC Direktur
+              </h2>
+              {expenses
+                .filter((e) => e.approval_status === "Menunggu ACC")
+                .map((item) => (
+                  <div
+                    key={item.id}
+                    className="border border-amber-200 bg-amber-50/40 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">
+                        {item.description}
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        {item.date} • {item.vendor} •{" "}
+                        {formatRupiah(item.amount)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleApproveExpense(item)}
+                      className="text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-semibold shrink-0"
+                    >
+                      ACC & Kunci
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
+
+          {/* Ringkasan CCO */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
@@ -1678,7 +2211,8 @@ export default function MRU_ICEMS_App() {
                             {item.description}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {item.date} • {formatRupiah(item.amount)} • Dibatalkan
+                            {item.date} • {formatRupiah(item.amount)} •
+                            Dibatalkan
                           </p>
                         </div>
                         <button
@@ -1720,7 +2254,7 @@ export default function MRU_ICEMS_App() {
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
           <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <Camera className="w-5 h-5 text-emerald-600" /> Unggah Foto Progres
-            Lapangan (Tampil Real-Time ke Klien)
+            Lapangan
           </h2>
           <select
             value={photoStage}
@@ -1763,40 +2297,31 @@ export default function MRU_ICEMS_App() {
             <p className="text-sm font-bold text-slate-800">
               Foto Terunggah ({photos.length})
             </p>
-            {photos.length === 0 ? (
-              <p className="text-xs text-slate-500 italic">
-                Belum ada foto progres yang diunggah.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {photos.map((photo) => (
-                  <div
-                    key={photo.id}
-                    className="relative rounded-xl overflow-hidden border border-slate-200"
-                  >
-                    <img
-                      src={photo.image_url}
-                      alt={photo.caption}
-                      className="w-full h-44 object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePhoto(photo)}
-                      className="absolute top-2 right-2 bg-rose-600 text-white p-1.5 rounded-lg shadow hover:bg-rose-500"
-                      title="Hapus foto"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                    <div className="p-2.5 bg-white">
-                      <p className="text-[11px] font-semibold text-emerald-700">
-                        {photo.stage}
-                      </p>
-                      <p className="text-xs text-slate-700">{photo.caption}</p>
-                    </div>
-                  </div>
-                ))}
+            {photos.map((photo) => (
+              <div
+                key={photo.id}
+                className="relative rounded-xl overflow-hidden border border-slate-200"
+              >
+                <img
+                  src={photo.image_url}
+                  alt={photo.caption}
+                  className="w-full h-44 object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleDeletePhoto(photo)}
+                  className="absolute top-2 right-2 bg-rose-600 text-white p-1.5 rounded-lg shadow"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <div className="p-2.5 bg-white">
+                  <p className="text-[11px] font-semibold text-emerald-700">
+                    {photo.stage}
+                  </p>
+                  <p className="text-xs text-slate-700">{photo.caption}</p>
+                </div>
               </div>
-            )}
+            ))}
           </div>
         </div>
 
@@ -1853,7 +2378,7 @@ export default function MRU_ICEMS_App() {
             <button
               type="submit"
               disabled={savingExpense}
-              className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-slate-800 disabled:opacity-60"
+              className="w-full bg-slate-900 text-white rounded-xl py-2.5 text-sm font-semibold"
             >
               {savingExpense
                 ? "Menyimpan..."
@@ -1876,6 +2401,18 @@ export default function MRU_ICEMS_App() {
                   <p className="text-sm font-medium text-slate-900">
                     {item.description}
                   </p>
+                  <span
+                    className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 ${
+                      item.approval_status === "ACC Direktur"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : item.approval_status === "Menunggu ACC"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {item.approval_status || "Otomatis"}
+                    {item.is_locked ? " • Terkunci" : ""}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {item.receipt_url && (
@@ -1891,26 +2428,186 @@ export default function MRU_ICEMS_App() {
                   <span className="text-sm font-bold text-slate-900">
                     {formatRupiah(item.amount)}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => handleEditExpense(item)}
-                    className="text-amber-600 hover:text-amber-700"
-                    title="Edit"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteExpense(item.id)}
-                    className="text-rose-600 hover:text-rose-700"
-                    title="Hapus"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {(!item.is_locked || isDirector) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleEditExpense(item)}
+                        className="text-amber-600"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(item)}
+                        className="text-rose-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Issue Log Kendala Lapangan */}
+        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-500" /> Laporan Kendala
+            Lapangan (Issue Log)
+          </h2>
+          <form onSubmit={handleAddIssueLog} className="space-y-2.5">
+            <select
+              value={issueCat}
+              onChange={(e) => setIssueCat(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+            >
+              <option value="Kendala Cuaca">Kendala Cuaca / Hujan</option>
+              <option value="Material Kosong">Material Kosong di Toko</option>
+              <option value="Revisi Owner">Revisi dari Owner</option>
+              <option value="Lainnya">Kendala Teknis Lainnya</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Jelaskan kendala yang menghambat pekerjaan"
+              value={issueDesc}
+              onChange={(e) => setIssueDesc(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+            />
+            <label className="block w-full border-2 border-dashed border-slate-300 rounded-xl py-2 text-center text-xs text-slate-600 cursor-pointer">
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => setIssuePhoto(e.target.files?.[0] || null)}
+              />
+              {issuePhoto ? issuePhoto.name : "Foto Bukti Kendala (opsional)"}
+            </label>
+            <button
+              type="submit"
+              disabled={savingIssue}
+              className="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-xl py-2 text-sm font-bold"
+            >
+              {savingIssue ? "Menyimpan..." : "Catat Kendala"}
+            </button>
+          </form>
+          {issueLogs.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              {issueLogs.map((log) => (
+                <div
+                  key={log.id}
+                  className="text-xs border border-slate-200 rounded-xl p-2.5 bg-slate-50"
+                >
+                  <p className="font-semibold text-slate-800">
+                    {log.category} • {log.date}
+                  </p>
+                  <p className="text-slate-600">{log.description}</p>
+                  {log.photo_url && (
+                    <a
+                      href={log.photo_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-blue-600 font-semibold hover:underline"
+                    >
+                      Lihat Foto ↗
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Absensi & Kasbon Tukang */}
+        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+              <HardHat className="w-4 h-4 text-slate-700" /> Absensi & Kasbon
+              Tukang
+            </h2>
+            <span className="text-[11px] font-semibold text-slate-600">
+              Total Kasbon: {formatRupiah(totalKasbon)}
+            </span>
+          </div>
+          <form onSubmit={handleAddWorkerLog} className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Nama Tukang / Kenek"
+                value={workerName}
+                onChange={(e) => setWorkerName(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+              <select
+                value={workerRole}
+                onChange={(e) => setWorkerRole(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+              >
+                <option value="Mandor">Mandor</option>
+                <option value="Tukang">Tukang</option>
+                <option value="Kenek">Kenek</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={workerAttendance}
+                onChange={(e) => setWorkerAttendance(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm bg-white"
+              >
+                <option value="Hadir">Hadir</option>
+                <option value="Setengah Hari">Setengah Hari</option>
+                <option value="Lembur">Lembur</option>
+                <option value="Izin">Izin / Absen</option>
+              </select>
+              <input
+                type="number"
+                placeholder="Kasbon (Rp)"
+                value={workerKasbon}
+                onChange={(e) => setWorkerKasbon(e.target.value)}
+                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Catatan singkat (opsional)"
+              value={workerNotes}
+              onChange={(e) => setWorkerNotes(e.target.value)}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={savingWorker}
+              className="w-full bg-slate-800 hover:bg-slate-700 text-white rounded-xl py-2 text-sm font-semibold"
+            >
+              {savingWorker ? "Menyimpan..." : "Simpan Absensi"}
+            </button>
+          </form>
+          {workerLogs.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              {workerLogs.map((w) => (
+                <div
+                  key={w.id}
+                  className="text-xs border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 bg-slate-50"
+                >
+                  <div>
+                    <p className="font-semibold text-slate-800">
+                      {w.worker_name} ({w.role}) • {w.attendance}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {w.date} {w.notes ? `• ${w.notes}` : ""}
+                    </p>
+                  </div>
+                  {Number(w.kasbon) > 0 && (
+                    <span className="font-bold text-rose-700 shrink-0">
+                      {formatRupiah(w.kasbon)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
@@ -1936,7 +2633,7 @@ export default function MRU_ICEMS_App() {
             <button
               type="submit"
               disabled={savingCco}
-              className="w-full bg-blue-600 text-white rounded-xl py-2.5 text-sm font-semibold hover:bg-blue-500 disabled:opacity-60"
+              className="w-full bg-blue-600 text-white rounded-xl py-2.5 text-sm font-semibold"
             >
               {savingCco ? "Menyimpan..." : "Tambah CCO"}
             </button>
