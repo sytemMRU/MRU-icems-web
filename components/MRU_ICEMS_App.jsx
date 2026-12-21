@@ -6,6 +6,8 @@ import {
   Bell,
   Building2,
   Camera,
+  ChevronDown,
+  ChevronUp,
   Download,
   ExternalLink,
   FileText,
@@ -131,6 +133,7 @@ export default function MRU_ICEMS_App() {
   const [photos, setPhotos] = useState([]);
   const [ccoItems, setCcoItems] = useState([]);
   const [dataLoading, setDataLoading] = useState(false);
+  const [showCancelledCco, setShowCancelledCco] = useState(false);
 
   // Director form states
   const [rapInput, setRapInput] = useState("69000000");
@@ -274,6 +277,29 @@ export default function MRU_ICEMS_App() {
     [project.rab_contract, project.rap_internal]
   );
 
+  const activeCcoItems = useMemo(
+    () =>
+      ccoItems.filter(
+        (i) => (i.status || "Menunggu ACC Klien") === "Menunggu ACC Klien"
+      ),
+    [ccoItems]
+  );
+
+  const approvedCcoItems = useMemo(
+    () => ccoItems.filter((i) => i.status === "Disetujui Klien"),
+    [ccoItems]
+  );
+
+  const cancelledCcoItems = useMemo(
+    () => ccoItems.filter((i) => i.status === "Dibatalkan"),
+    [ccoItems]
+  );
+
+  const approvedCcoTotal = useMemo(
+    () => approvedCcoItems.reduce((sum, i) => sum + (Number(i.amount) || 0), 0),
+    [approvedCcoItems]
+  );
+
   const activePaymentAlert = useMemo(() => {
     const rab = Number(project.rab_contract) || 0;
     const progress = Number(project.actual_progress) || 0;
@@ -332,7 +358,6 @@ export default function MRU_ICEMS_App() {
     setViewMode("client");
   };
 
-  // Upload bukti pembayaran termin (langsung tersinkron ke Portal Klien)
   const handleUploadTerminProof = async (proofField, file) => {
     if (!file) return;
     setUploadingProofField(proofField);
@@ -523,6 +548,7 @@ export default function MRU_ICEMS_App() {
           description: ccoDesc.trim(),
           amount: Number(ccoAmount),
           status: "Menunggu ACC Klien",
+          applied_amount: 0,
         },
       ]);
       if (error) throw error;
@@ -537,32 +563,72 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  const handleUpdateCcoStatus = async (itemId, newStatus) => {
-    if (!itemId) {
+  // Sinkronisasi status CCO + update otomatis RAB & RAP (anti double-count)
+  const handleUpdateCcoStatus = async (item, newStatus) => {
+    if (!item?.id) {
       alert("ID item CCO tidak ditemukan.");
       return;
     }
-    setUpdatingCcoId(itemId);
+    setUpdatingCcoId(item.id);
     try {
-      const { data, error } = await supabase
+      const amount = Number(item.amount) || 0;
+      const prevApplied = Number(item.applied_amount) || 0;
+      const targetApplied = newStatus === "Disetujui Klien" ? amount : 0;
+      const delta = targetApplied - prevApplied;
+
+      const { data: updatedCco, error: ccoErr } = await supabase
         .from("cco_items")
-        .update({ status: newStatus })
-        .eq("id", itemId)
+        .update({ status: newStatus, applied_amount: targetApplied })
+        .eq("id", item.id)
         .select();
 
-      if (error) throw error;
-      if (!data || data.length === 0) {
+      if (ccoErr) throw ccoErr;
+      if (!updatedCco || updatedCco.length === 0) {
         throw new Error(
-          "Tidak ada baris yang terubah. Pastikan Anda login sebagai Direktur."
+          "Tidak ada baris CCO yang terubah. Pastikan Anda login sebagai Direktur."
         );
       }
 
+      let nextRab = Number(project.rab_contract) || 0;
+      let nextRap = Number(project.rap_internal) || 0;
+
+      if (delta !== 0) {
+        nextRab = Math.max(0, nextRab + delta);
+        nextRap = Math.max(0, nextRap + delta);
+
+        const { error: projErr } = await supabase
+          .from("projects")
+          .update({ rab_contract: nextRab, rap_internal: nextRap })
+          .eq("id", PROJECT_ID);
+
+        if (projErr) throw projErr;
+      }
+
       setCcoItems((prev) =>
-        prev.map((item) =>
-          item.id === itemId ? { ...item, status: newStatus } : item
+        prev.map((row) =>
+          row.id === item.id
+            ? { ...row, status: newStatus, applied_amount: targetApplied }
+            : row
         )
       );
-      alert(`Status CCO berhasil diubah menjadi: ${newStatus}`);
+
+      if (delta !== 0) {
+        setProject((prev) => ({
+          ...prev,
+          rab_contract: nextRab,
+          rap_internal: nextRap,
+        }));
+        setRapInput(String(nextRap));
+      }
+
+      const deltaNote =
+        delta > 0
+          ? `\nRAB & RAP otomatis bertambah ${formatRupiah(delta)}.`
+          : delta < 0
+          ? `\nRAB & RAP otomatis dikurangi ${formatRupiah(Math.abs(delta))}.`
+          : "";
+
+      alert(`Status CCO berhasil diubah menjadi: ${newStatus}.${deltaNote}`);
     } catch (err) {
       alert("Gagal mengubah status CCO: " + (err.message || err));
     } finally {
@@ -1050,6 +1116,11 @@ export default function MRU_ICEMS_App() {
               <p className="text-2xl font-bold text-slate-900 mt-1">
                 {formatRupiah(project.rab_contract)}
               </p>
+              {approvedCcoTotal > 0 && (
+                <p className="text-[11px] text-emerald-700 mt-0.5">
+                  Termasuk CCO disetujui: +{formatRupiah(approvedCcoTotal)}
+                </p>
+              )}
             </div>
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
               <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -1262,30 +1333,35 @@ export default function MRU_ICEMS_App() {
           </div>
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
-            <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-600" /> Kontrol Pekerjaan
-              Tambah / Kurang (CCO)
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                <FileText className="w-4 h-4 text-blue-600" /> Kontrol Pekerjaan
+                Tambah / Kurang (CCO)
+              </h2>
+              <span className="text-[11px] text-slate-500">
+                {activeCcoItems.length} menunggu
+              </span>
+            </div>
 
-            {ccoItems.length === 0 ? (
+            {activeCcoItems.length === 0 ? (
               <p className="text-xs text-slate-500 italic">
-                Belum ada pengajuan CCO.
+                Tidak ada pengajuan CCO yang menunggu ACC.
               </p>
             ) : (
               <div className="space-y-3">
-                {ccoItems.map((item) => (
+                {activeCcoItems.map((item) => (
                   <div
                     key={item.id}
-                    className="border border-slate-200 rounded-xl p-3 space-y-2"
+                    className="border border-amber-200 bg-amber-50/40 rounded-xl p-3 space-y-2"
                   >
                     <div>
                       <p className="font-semibold text-sm text-slate-900">
                         {item.description}
                       </p>
-                      <p className="text-xs text-slate-500">
-                        {item.date} • {formatRupiah(item.amount)} • Status:{" "}
-                        <span className="font-semibold text-slate-800">
-                          {item.status || "Menunggu ACC Klien"}
+                      <p className="text-xs text-slate-600">
+                        {item.date} • {formatRupiah(item.amount)} •{" "}
+                        <span className="font-semibold text-amber-800">
+                          Menunggu ACC Klien
                         </span>
                       </p>
                     </div>
@@ -1294,20 +1370,16 @@ export default function MRU_ICEMS_App() {
                         type="button"
                         disabled={updatingCcoId === item.id}
                         onClick={() =>
-                          handleUpdateCcoStatus(item.id, "Disetujui Klien")
+                          handleUpdateCcoStatus(item, "Disetujui Klien")
                         }
                         className="text-xs bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold"
                       >
-                        {updatingCcoId === item.id
-                          ? "Memproses..."
-                          : "ACC Klien"}
+                        {updatingCcoId === item.id ? "Memproses..." : "ACC Klien"}
                       </button>
                       <button
                         type="button"
                         disabled={updatingCcoId === item.id}
-                        onClick={() =>
-                          handleUpdateCcoStatus(item.id, "Dibatalkan")
-                        }
+                        onClick={() => handleUpdateCcoStatus(item, "Dibatalkan")}
                         className="text-xs bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg font-semibold"
                       >
                         Batalkan
@@ -1315,6 +1387,86 @@ export default function MRU_ICEMS_App() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {approvedCcoItems.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-slate-100">
+                <p className="text-xs font-bold text-emerald-800">
+                  CCO Disetujui ({approvedCcoItems.length}) —{" "}
+                  {formatRupiah(approvedCcoTotal)}
+                </p>
+                {approvedCcoItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="border border-emerald-200 bg-emerald-50/40 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div>
+                      <p className="text-xs font-semibold text-slate-900">
+                        {item.description}
+                      </p>
+                      <p className="text-[11px] text-emerald-700">
+                        {item.date} • {formatRupiah(item.amount)} • Disetujui
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={updatingCcoId === item.id}
+                      onClick={() => handleUpdateCcoStatus(item, "Dibatalkan")}
+                      className="text-[11px] text-rose-700 hover:underline shrink-0"
+                    >
+                      Batalkan
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {cancelledCcoItems.length > 0 && (
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelledCco((v) => !v)}
+                  className="w-full flex items-center justify-between text-xs font-semibold text-slate-600 py-1"
+                >
+                  <span>
+                    Riwayat CCO Dibatalkan ({cancelledCcoItems.length})
+                  </span>
+                  {showCancelledCco ? (
+                    <ChevronUp className="w-4 h-4" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4" />
+                  )}
+                </button>
+                {showCancelledCco && (
+                  <div className="space-y-2 mt-2">
+                    {cancelledCcoItems.map((item) => (
+                      <div
+                        key={item.id}
+                        className="border border-slate-200 bg-slate-50 rounded-xl p-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div>
+                          <p className="text-xs font-medium text-slate-600 line-through">
+                            {item.description}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {item.date} • {formatRupiah(item.amount)} • Dibatalkan
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={updatingCcoId === item.id}
+                          onClick={() =>
+                            handleUpdateCcoStatus(item, "Menunggu ACC Klien")
+                          }
+                          className="text-[11px] text-blue-600 hover:underline shrink-0"
+                        >
+                          Buka Lagi
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
