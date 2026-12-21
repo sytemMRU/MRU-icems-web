@@ -477,7 +477,6 @@ export default function MRU_ICEMS_App() {
     [workerLogs]
   );
 
-  // Cashflow Riil (Uang Masuk Termin Lunas vs Total Belanja + Kasbon)
   const totalCashIn = useMemo(() => {
     const rab = Number(project.rab_contract) || 0;
     let total = 0;
@@ -836,7 +835,6 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // ISSUE LOG (Add / Edit / Delete)
   const handleSaveIssueLog = async (e) => {
     e.preventDefault();
     if (!issueDesc.trim()) {
@@ -906,7 +904,6 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  // WORKER LOG (Add / Edit / Delete)
   const handleSaveWorkerLog = async (e) => {
     e.preventDefault();
     if (!workerName.trim()) {
@@ -1134,7 +1131,7 @@ export default function MRU_ICEMS_App() {
 
       if (error) throw error;
       await loadAllData(selectedProjectId);
-      alert("Pengaturan proyek v4.0 berhasil disimpan!" + autoAlertMsg);
+      alert("Pengaturan proyek v4.1 berhasil disimpan!" + autoAlertMsg);
     } catch (err) {
       alert("Gagal menyimpan pengaturan: " + (err.message || err));
     } finally {
@@ -1234,7 +1231,7 @@ export default function MRU_ICEMS_App() {
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
-        Memuat MRU ICEMS v4.0...
+        Memuat MRU ICEMS v4.1...
       </div>
     );
   }
@@ -1250,7 +1247,7 @@ export default function MRU_ICEMS_App() {
             </div>
             <div>
               <h1 className="font-bold text-slate-900 text-lg">
-                MRU ICEMS v4.0
+                MRU ICEMS v4.1
               </h1>
               <p className="text-xs text-slate-500">Login Panel Internal</p>
             </div>
@@ -1298,7 +1295,7 @@ export default function MRU_ICEMS_App() {
     );
   }
 
-  // CLIENT PORTAL v4.0
+  // CLIENT PORTAL v4.1
   if (viewMode === "client" || !session) {
     const requiresPin =
       !session && project.client_pin && project.client_pin.trim() !== "";
@@ -1468,7 +1465,7 @@ export default function MRU_ICEMS_App() {
                   Update terakhir: {lastUpdatedText}
                 </span>
               </div>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-right shrink-0">
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-right shrink-0 whitespace-nowrap">
                 {project.status || "Berjalan"}
               </span>
             </div>
@@ -1531,7 +1528,7 @@ export default function MRU_ICEMS_App() {
               <h2 className="font-bold text-slate-900 text-sm">
                 Jadwal & Status Termin
               </h2>
-              <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full whitespace-nowrap">
+              <span className="text-[11px] font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                 Total: {formatRupiah(project.rab_contract)}
               </span>
             </div>
@@ -1590,7 +1587,7 @@ export default function MRU_ICEMS_App() {
                     {formatRupiah(t.amount)}
                   </p>
                   <span
-                    className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                    className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
                       t.status === "Lunas"
                         ? "bg-emerald-100 text-emerald-700"
                         : t.status === "Menunggu"
@@ -1614,7 +1611,7 @@ export default function MRU_ICEMS_App() {
                   <button
                     type="button"
                     onClick={() => setShowFullBank((v) => !v)}
-                    className="text-[11px] font-semibold text-blue-600 hover:underline"
+                    className="text-[11px] font-semibold text-blue-600 hover:underline whitespace-nowrap"
                   >
                     {showFullBank ? "Sembunyikan" : "Tampilkan"}
                   </button>
@@ -1636,7 +1633,7 @@ export default function MRU_ICEMS_App() {
                         "No. rekening disalin!"
                       )
                     }
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 px-2 py-0.5 rounded-lg hover:bg-slate-100"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 bg-white border border-slate-300 px-2 py-0.5 rounded-lg hover:bg-slate-100 shrink-0 whitespace-nowrap"
                   >
                     <Copy className="w-3 h-3" /> Salin
                   </button>
@@ -1652,12 +1649,12 @@ export default function MRU_ICEMS_App() {
 
           {clientVisibleCco.length > 0 && (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
-                  <FileText className="w-4 h-4 text-blue-600" /> Transparansi
-                  Kerja Tambah / Kurang (CCO)
+                  <FileText className="w-4 h-4 text-blue-600 shrink-0" />{" "}
+                  Transparansi Kerja Tambah / Kurang (CCO)
                 </h2>
-                <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap">
+                <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full whitespace-nowrap shrink-0">
                   {clientVisibleCco.length} item
                 </span>
               </div>
@@ -1677,7 +1674,7 @@ export default function MRU_ICEMS_App() {
                     </div>
                     <div className="text-right shrink-0 space-y-1">
                       <span
-                        className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                        className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
                           item.status === "Disetujui Klien"
                             ? "bg-emerald-100 text-emerald-700"
                             : "bg-amber-100 text-amber-800"
@@ -1692,7 +1689,7 @@ export default function MRU_ICEMS_App() {
                           )}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="block text-[10px] font-semibold text-emerald-700 hover:underline"
+                          className="block text-[10px] font-semibold text-emerald-700 hover:underline whitespace-nowrap"
                         >
                           Diskusi / ACC WA →
                         </a>
@@ -1720,7 +1717,7 @@ export default function MRU_ICEMS_App() {
                     className="flex items-center justify-between text-xs font-semibold text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl px-3 py-2"
                   >
                     <span>{d.label}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-blue-600" />
+                    <ExternalLink className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                   </a>
                 ))}
               </div>
@@ -1741,7 +1738,7 @@ export default function MRU_ICEMS_App() {
             </div>
 
             {photos.length > 0 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-1">
+              <div className="flex flex-wrap gap-1.5 pb-1">
                 {["Semua", ...STAGE_OPTIONS].map((st) => {
                   const shortLabel =
                     st === "Semua" ? "Semua" : st.split(" - ")[0];
@@ -1786,11 +1783,11 @@ export default function MRU_ICEMS_App() {
                       />
                     </button>
                     <div className="p-3 space-y-1">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-emerald-700 font-semibold">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-emerald-700 font-semibold whitespace-nowrap">
                           {photo.date}
                         </span>
-                        <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                        <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded truncate">
                           {photo.stage}
                         </span>
                       </div>
@@ -1914,7 +1911,7 @@ export default function MRU_ICEMS_App() {
           </div>
           <div className="min-w-0">
             <h1 className="font-bold text-sm leading-tight">
-              MRU ICEMS v4.0 — Panel Internal
+              MRU ICEMS v4.1 — Panel Internal
             </h1>
             <p className="text-[11px] text-slate-300 truncate">
               {isDirector ? "Direktur" : "Admin / Lapangan"} • {userEmail}
@@ -1983,7 +1980,7 @@ export default function MRU_ICEMS_App() {
     </header>
   );
 
-  // DIRECTOR DASHBOARD v4.0
+  // DIRECTOR DASHBOARD v4.1
   if (viewMode === "director" && isDirector) {
     return (
       <div className="min-h-screen bg-slate-50 pb-12">
@@ -2070,7 +2067,6 @@ export default function MRU_ICEMS_App() {
               </p>
             </div>
 
-            {/* KARTU BARU v4.0: SALDO KAS RIIL */}
             <div
               className={`rounded-2xl p-4 shadow-sm border ${
                 realCashBalance < 0
@@ -2461,7 +2457,6 @@ export default function MRU_ICEMS_App() {
             </div>
           )}
 
-          {/* RINGKASAN LAPORAN LAPANGAN DI DIREKTUR (v4.0) */}
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
             <h2 className="font-bold text-slate-900 text-sm">
               Pantauan Lapangan (Read-Only)
@@ -2528,16 +2523,18 @@ export default function MRU_ICEMS_App() {
                   workerLogs.map((w) => (
                     <div
                       key={w.id}
-                      className="text-xs border border-slate-200 rounded-xl p-2.5 flex items-center justify-between bg-slate-50"
+                      className="text-xs border border-slate-200 rounded-xl p-2.5 flex items-center justify-between gap-2 bg-slate-50"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <p className="font-semibold text-slate-800">
                           {w.worker_name} ({w.role}) • {w.attendance}
                         </p>
-                        <p className="text-[11px] text-slate-500">{w.date}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {w.date} {w.notes ? `• ${w.notes}` : ""}
+                        </p>
                       </div>
                       {Number(w.kasbon) > 0 && (
-                        <span className="font-bold text-rose-700">
+                        <span className="font-bold text-rose-700 shrink-0 whitespace-nowrap">
                           {formatRupiah(w.kasbon)}
                         </span>
                       )}
@@ -2704,7 +2701,7 @@ export default function MRU_ICEMS_App() {
     );
   }
 
-  // ADMIN / LAPANGAN VIEW v4.0
+  // ADMIN / LAPANGAN VIEW v4.1
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       {renderHeader()}
@@ -2896,64 +2893,67 @@ export default function MRU_ICEMS_App() {
               </button>
             </form>
 
+            {/* KARTU BELANJA v4.1: 2 Baris Lega agar tidak sempit di HP */}
             <div className="space-y-2 pt-2">
               {expenses.map((item) => (
                 <div
                   key={item.id}
-                  className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2"
+                  className="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50/40"
                 >
-                  <div className="min-w-0">
+                  <div>
                     <p className="text-[11px] text-slate-500">
                       {item.category} • {item.date} • {item.vendor}
                     </p>
-                    <p className="text-sm font-medium text-slate-900">
+                    <p className="text-sm font-semibold text-slate-900">
                       {item.description}
                     </p>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                     <span
-                      className={`inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mt-0.5 ${
+                      className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${
                         item.approval_status === "ACC Direktur"
                           ? "bg-emerald-100 text-emerald-700"
                           : item.approval_status === "Menunggu ACC"
                           ? "bg-amber-100 text-amber-800"
-                          : "bg-slate-100 text-slate-600"
+                          : "bg-slate-200 text-slate-600"
                       }`}
                     >
                       {item.approval_status || "Otomatis"}
                       {item.is_locked ? " • Terkunci" : ""}
                     </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {item.receipt_url && (
-                      <a
-                        href={item.receipt_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-xs font-semibold text-blue-600 hover:underline"
-                      >
-                        Nota
-                      </a>
-                    )}
-                    <span className="text-sm font-bold text-slate-900">
-                      {formatRupiah(item.amount)}
-                    </span>
-                    {(!item.is_locked || isDirector) && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleEditExpense(item)}
-                          className="text-amber-600"
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {item.receipt_url && (
+                        <a
+                          href={item.receipt_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-semibold text-blue-600 hover:underline whitespace-nowrap"
                         >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteExpense(item)}
-                          className="text-rose-600"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </>
-                    )}
+                          Nota
+                        </a>
+                      )}
+                      <span className="text-sm font-bold text-slate-900 whitespace-nowrap">
+                        {formatRupiah(item.amount)}
+                      </span>
+                      {(!item.is_locked || isDirector) && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleEditExpense(item)}
+                            className="text-amber-600"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteExpense(item)}
+                            className="text-rose-600"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -3223,7 +3223,7 @@ export default function MRU_ICEMS_App() {
                       </p>
                     </div>
                     <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap ${
                         item.status === "Disetujui Klien"
                           ? "bg-emerald-100 text-emerald-700"
                           : item.status === "Dibatalkan"
