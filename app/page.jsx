@@ -1,5 +1,5 @@
-import MRU_Client_Portal from "../components/MRU_Client_Portal";
+import MRU_ICEMS_App from "../../components/MRU_ICEMS_App";
 
-export default function HomePage() {
-  return <MRU_Client_Portal />;
+export default function InternalPage() {
+  return <MRU_ICEMS_App />;
 }
