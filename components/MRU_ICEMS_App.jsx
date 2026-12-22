@@ -128,7 +128,8 @@ export default function MRU_ICEMS_App({ initialView = "client" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
-
+  const [adminTab, setAdminTab] = useState("foto");
+  
   // Navigation: "client" | "director" | "admin" | "login"
   const [viewMode, setViewMode] = useState(() => {
   if (initialView === "login" || initialView === "internal") return "login";
