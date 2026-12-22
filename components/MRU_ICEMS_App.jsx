@@ -121,7 +121,8 @@ async function compressImage(file, maxWidth = 1200, quality = 0.72) {
   });
 }
 
-export default function MRU_ICEMS_App() {
+export default function MRU_ICEMS_App({ initialView = "client" }) {
+
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState("");
@@ -129,8 +130,18 @@ export default function MRU_ICEMS_App() {
   const [loginError, setLoginError] = useState("");
 
   // Navigation: "client" | "director" | "admin" | "login"
-  const [viewMode, setViewMode] = useState("client");
-  const [adminTab, setAdminTab] = useState("foto");
+  const [viewMode, setViewMode] = useState(() => {
+  if (initialView === "login" || initialView === "internal") return "login";
+  if (
+    typeof window !== "undefined" &&
+    window.location.pathname.startsWith("/internal")
+  ) {
+    return "login";
+  }
+  return "client";
+});
+```[span_0](start_span)[span_0](end_span)
+
 
   // Multi-project state
   const [projectsList, setProjectsList] = useState([]);
