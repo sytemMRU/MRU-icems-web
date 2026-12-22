@@ -277,21 +277,33 @@ export default function MRU_ICEMS_App() {
     }
   };
 
-  useEffect(() => {
+    useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const urlProjId = params.get("id");
       if (urlProjId) setSelectedProjectId(urlProjId);
+
+      const isInternalPath =
+        initialView === "login" ||
+        initialView === "internal" ||
+        window.location.pathname.startsWith("/internal");
+
       if (params.get("view") === "client") {
         setViewMode("client");
-      } else if (params.get("view") === "login") {
+      } else if (params.get("view") === "login" || isInternalPath) {
         setViewMode("login");
       }
     }
-  }, []);
+  }, [initialView]);
 
   useEffect(() => {
     let mounted = true;
+    const isInternalRoute = () =>
+      initialView === "login" ||
+      initialView === "internal" ||
+      (typeof window !== "undefined" &&
+        window.location.pathname.startsWith("/internal"));
+
     supabase.auth.getSession().then(({ data }) => {
       if (!mounted) return;
       const currentSession = data?.session || null;
@@ -304,6 +316,8 @@ export default function MRU_ICEMS_App() {
             setViewMode(userEmail === DIRECTOR_EMAIL ? "director" : "admin");
           }
         }
+      } else if (isInternalRoute()) {
+        setViewMode("login");
       }
       setAuthLoading(false);
     });
@@ -315,10 +329,17 @@ export default function MRU_ICEMS_App() {
           const userEmail = newSession.user?.email?.toLowerCase() || "";
           setViewMode(userEmail === DIRECTOR_EMAIL ? "director" : "admin");
         } else {
-          setViewMode("client");
+          setViewMode(isInternalRoute() ? "login" : "client");
         }
       }
     );
+
+    return () => {
+      mounted = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, [initialView]);
+
 
     return () => {
       mounted = false;
