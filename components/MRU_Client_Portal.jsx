@@ -507,7 +507,7 @@ export default function MRU_Client_Portal() {
           <div className="flex items-center gap-2 shrink-0 print:hidden">
             {hasActiveSession && (
               <a
-                href="/?view=login"
+                href="/internal"
                 className="inline-flex items-center gap-1 text-[11px] bg-amber-400 text-slate-900 font-bold px-2.5 py-1 rounded-full whitespace-nowrap"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" /> Internal
