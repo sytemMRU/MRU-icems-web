@@ -351,12 +351,7 @@ export default function MRU_ICEMS_App({ initialView = "client" }) {
   }, [initialView]);
 
 
-    return () => {
-      mounted = false;
-      listener?.subscription?.unsubscribe();
-    };
-  }, []);
-
+    
   const userEmail = session?.user?.email?.toLowerCase() || "";
   const isDirector = userEmail === DIRECTOR_EMAIL;
 
